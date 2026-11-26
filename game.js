@@ -1886,6 +1886,9 @@ function renderMedals() {
 }
 
 function buildMedals() {
+  // Clear any existing medals so repeated calls (e.g. fast reset) don't duplicate them.
+  medalsContainer.innerHTML = "";
+  medalElements.length = 0;
   medalImages.forEach(function(src, index) {
     const medal = document.createElement("img");
     medal.src = src;
@@ -3412,6 +3415,112 @@ function autoPrestige() {
 }
 
 function beginAgainReset() {
+  // Fast path: when all chosen teenies are owned, only medals change.
+  // Skip the heavy computation and page reload to avoid lag.
+  if (beginAgainCount >= 7) {
+    const totalMedalsToKeep = getLifetimeMedals();
+    const zibzobActive = teenyUnlocked.includes(zibzobTeenyId);
+    const waAActive = teenyUnlocked.includes(waATeenyId);
+    const previousAutoPrestige = autoPrestigeEnabled;
+    const previousAutoShardExchange = autoShardExchangeEnabled;
+    const previousAutoEnabled = autoEnabled;
+
+    // Reset state
+    count = 0;
+    highestCount = 0;
+    coins = 0;
+    shards = 0;
+    runStartCount = 0;
+    beginAgainCount += 1;
+    beginAgainRunHighestCount = 0;
+    allAchievementsUnlocked = false;
+
+    // Add medals if Zibzob
+    if (zibzobActive) {
+      lifetimeMedals = totalMedalsToKeep + getMaxMedals();
+    } else {
+      lifetimeMedals = totalMedalsToKeep;
+    }
+
+    // Reset gameStats
+    gameStats.clicks = 0;
+    gameStats.iconClicks = [];
+    gameStats.iconClickCounts = {};
+    gameStats.teenyClickCounts = {};
+    gameStats.shopPurchases = 0;
+    gameStats.bazaarPurchases = 0;
+    gameStats.maxIconsFound = Object.keys(unlockDetails).length;
+    gameStats.maxThemes = baseThemes.length;
+    gameStats.medalClicks = [0, 0, 0];
+
+    // Update localStorage
+    localStorage.setItem("count", "0");
+    localStorage.setItem("highestCount", "0");
+    localStorage.setItem("coins", "0");
+    localStorage.setItem("shards", "0");
+    localStorage.setItem("runStartCount", "0");
+    localStorage.setItem("beginAgainCount", String(beginAgainCount));
+    localStorage.setItem("beginAgainRunHighestCount", "0");
+    localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
+    localStorage.setItem("gameStats", JSON.stringify(gameStats));
+    localStorage.setItem("allAchievementsUnlocked", "false");
+    localStorage.setItem("pendingTeenyChests", "[]");
+    localStorage.setItem("unlockView", "teenies");
+    localStorage.setItem("autoEnabled", previousAutoEnabled ? "true" : "false");
+    localStorage.removeItem("unlockedThemeNames");
+    unlockedThemeNames = [];
+
+    if (waAActive) {
+      localStorage.setItem("shopUnlocked", "true");
+      localStorage.setItem("bazaarUnlocked", "true");
+      localStorage.setItem("autoPrestigeEnabled", String(previousAutoPrestige));
+      localStorage.setItem("autoShardExchangeEnabled", String(previousAutoShardExchange));
+    }
+
+    if (zibzobActive) {
+      localStorage.setItem(
+        "achievements",
+        JSON.stringify(achievementDefinitions.map(achievement => achievement.id))
+      );
+      allAchievementsUnlocked = true;
+      localStorage.setItem("allAchievementsUnlocked", "true");
+    }
+
+    // Zibzob keeps achievements unlocked
+    if (zibzobActive) {
+      unlockedAchievements = achievementDefinitions.map(achievement => achievement.id);
+    }
+
+    // Re-render
+    unlocks.innerHTML = "";
+    unlocked.forEach(showUnlock);
+    themeOptions.innerHTML = "";
+    updateEconomyUI();
+    updateIncreaseButton();
+    updateThemeOptions();
+    renderShop();
+    renderBazaar();
+    buildMedals();
+    renderTeenyChest();
+    enableIconClicks();
+    ensureTeenyView();
+    checkSpecialUnlocks();
+    updateAutoButton();
+    updateAutoPrestigeButton();
+    if (autoEnabled) {
+      startAutoClicking();
+    }
+
+    // Show notification
+    if (zibzobActive) {
+      showNotification([`New beginning: +${getMaxMedals()} medals.`]);
+    } else {
+      showNotification(["New beginning."]);
+    }
+
+    return;
+  }
+
   allAchievementsUnlocked = false;
   const nextBeginAgainCount = beginAgainCount + 1;
   const totalMedalsToKeep = getLifetimeMedals();
