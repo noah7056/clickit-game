@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Encode+Sans+Semi+Expanded:wght@100;200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="medals" class="medals"></div>
+    <div class="game-area">
+        <div id="theme-options"></div>
+        <div class="content encode-sans-semi-expanded-regular">
+            <p>Count: <span id="counter" class="counter-value">0</span><span id="coin-display" hidden> | Coins: <span id="coin-counter" class="counter-value">0</span></span><span id="shard-display" hidden> | Shards: <span id="shard-counter" class="counter-value">0</span></span><span id="medal-display" hidden> | Medals: <span id="medal-counter" class="counter-value">0</span></span></p>
+            <button class="start-button encode-sans-semi-expanded-regular">Increase</button>
+            <button id="auto-button" class="auto-button encode-sans-semi-expanded-regular" type="button" aria-pressed="false" hidden></button>
+            <button id="shop-button" class="shop-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Shop</button>
+            <button id="bazaar-button" class="bazaar-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Bazaar</button>
+            <button id="achievements-button" class="achievements-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Achievements</button>
+            <button id="reset-button" class="reset-button encode-sans-semi-expanded-regular" type="button">Reset</button>
+        </div>
+        <div id="shop-panels">
+            <div id="shop-panel" class="shop-panel encode-sans-semi-expanded-regular" hidden>
+                <div id="shop-upgrades"></div>
+            </div>
+            <div id="bazaar-panel" class="bazaar-panel encode-sans-semi-expanded-regular" hidden> <!-- dont add titles for shops in the future -->
+                <div id="bazaar-upgrades"></div>
+            </div>
+            <div id="achievements-panel" class="achievements-panel encode-sans-semi-expanded-regular" hidden>
+                <p class="achievements-medals">Medals: <span id="achievements-medal-counter">0</span></p>
+                <div id="achievements-list"></div>
+            </div>
+        </div>
+    </div>
+    <div id="unlocks"></div>
+    <div id="notification" class="notification encode-sans-semi-expanded-regular" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+    <div id="teeny-chest-overlay" class="teeny-chest-overlay encode-sans-semi-expanded-regular" role="dialog" aria-modal="true" aria-label="Teeny chest" aria-describedby="teeny-chest-message teeny-chest-instruction" tabindex="-1" hidden>
+        <div class="teeny-chest-content">
+            <div class="teeny-chest-visual">
+                <div class="teeny-chest-rays" aria-hidden="true"></div>
+                <img id="teeny-chest-image" src="assets/chest-gold-svgrepo-com.svg" alt="">
+            </div>
+            <h2 id="teeny-chest-title"></h2>
+            <p id="teeny-chest-message"></p>
+            <p id="teeny-chest-instruction" hidden></p>
+        </div>
+    </div>
+    <dialog id="reset-dialog" class="reset-dialog encode-sans-semi-expanded-regular">
+        <div class="reset-dialog-actions">
+            <button id="prestige-choice" type="button">Reset count</button>
+            <button id="auto-prestige-toggle" type="button" aria-pressed="false" hidden>Auto prestige: off</button>
+        </div>
+        <button id="full-reset-choice" type="button">Reset game</button>
+        <button id="cancel-reset-choice" type="button">Nevermind</button>
+    </dialog>
+    <dialog id="begin-again-dialog" class="reset-dialog encode-sans-semi-expanded-regular">
+        <p>Are you sure you want to begin again?</p>
+        <button id="begin-again-choice" type="button">Yes</button>
+        <button id="cancel-begin-again-choice" type="button">Nevermind</button>
+    </dialog>
+    <script src="game.js"></script>
+</body>
+</html>
