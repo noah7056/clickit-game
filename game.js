@@ -4,6 +4,7 @@ let count = Number(localStorage.getItem("count")) || 0;
 let unlocked = JSON.parse(localStorage.getItem("unlocked")) || [];
 let coins = Number(localStorage.getItem("coins")) || 0;
 let shards = Number(localStorage.getItem("shards")) || 0;
+let sparks = Number(localStorage.getItem("sparks")) || 0;
 let runStartCount = Number(localStorage.getItem("runStartCount")) || 0;
 const savedHighestCount = Number(localStorage.getItem("highestCount")) || 0;
 const hasSavedProgress = [
@@ -11,6 +12,7 @@ const hasSavedProgress = [
   "unlocked",
   "coins",
   "shards",
+  "sparks",
   "runStartCount",
   "highestCount",
   "beginAgainCount",
@@ -42,7 +44,11 @@ const hasSavedProgress = [
   "prestigeUpgrades",
   "autoEnabled",
   "iconClicksUnlocked",
-  "selectedTheme"
+  "selectedTheme",
+  "gardenUnlocked",
+  "outpostUpgrades",
+  "dinoUnlocked",
+  "outpostUnlockedAnnounced"
 ].some(key => localStorage.getItem(key) !== null);
 let beginAgainCount = Number(localStorage.getItem("beginAgainCount")) || 0;
 const savedBeginAgainRunHighestCount = localStorage.getItem("beginAgainRunHighestCount");
@@ -94,12 +100,40 @@ if (!iconEffectMilestones || typeof iconEffectMilestones !== "object" || Array.i
 iconEffectMilestones.click = Array.isArray(iconEffectMilestones.click) ? iconEffectMilestones.click : [];
 iconEffectMilestones.auto = Array.isArray(iconEffectMilestones.auto) ? iconEffectMilestones.auto : [];
 const autoShardExchangeTeenyId = "31";
+const outpostCounterKeys = ["count", "coins", "shards", "sparks", "medals"];
 const bitTeenyId = "37";
 const wildOneTeenyId = "38";
 const featureTeenyId = "39";
 const waATeenyId = "40";
 const zibzobTeenyId = "41";
 const watcherTeenyId = "42";
+const backteenyOutpostMessage = "the watcher is awake: begin again from the outpost instead";
+let gardenUnlocked = localStorage.getItem("gardenUnlocked") === "true"
+  || teenyUnlocked.includes(watcherTeenyId);
+let outpostUnlocked = localStorage.getItem("outpostUnlocked") === "true";
+const savedOutpostUpgrades = JSON.parse(localStorage.getItem("outpostUpgrades") || "{}");
+const outpostUpgrades = {
+  medalBonus: Number(savedOutpostUpgrades.medalBonus) || 0,
+  keyToOutpost: savedOutpostUpgrades.keyToOutpost === true,
+  keepProgress: savedOutpostUpgrades.keepProgress === true,
+  teenyClicks: savedOutpostUpgrades.teenyClicks === true,
+  teenyAuto: savedOutpostUpgrades.teenyAuto === true,
+  teenyAutoEnabled: savedOutpostUpgrades.teenyAutoEnabled !== false,
+  teenyShard: Number(savedOutpostUpgrades.teenyShard) || 0,
+  teenySpeed: Number(savedOutpostUpgrades.teenySpeed) || 0,
+  teenyLuck: Number(savedOutpostUpgrades.teenyLuck) || 0,
+  afkCount: Number(savedOutpostUpgrades.afkCount) || 0,
+  afkCoins: Number(savedOutpostUpgrades.afkCoins) || 0,
+  afkShards: Number(savedOutpostUpgrades.afkShards) || 0,
+  medalExchange: savedOutpostUpgrades.medalExchange === true,
+  medalExchangeAutoBought: savedOutpostUpgrades.medalExchangeAutoBought === true,
+  medalExchangeAuto: savedOutpostUpgrades.medalExchangeAuto === true,
+  organizeAutomation: savedOutpostUpgrades.organizeAutomation === true
+};
+let dinoUnlocked = JSON.parse(localStorage.getItem("dinoUnlocked") || "[]");
+if (!Array.isArray(dinoUnlocked)) {
+  dinoUnlocked = [];
+}
 const shopUpgradeTrackIds = [
   "startAt",
   "startIncrease",
@@ -124,7 +158,8 @@ if (autoShardExchangeEnabled
 let wildOnePendingShop = localStorage.getItem("wildOnePendingShop") === "true";
 let wildOnePendingBazaar = localStorage.getItem("wildOnePendingBazaar") === "true";
 let watcherUIApplied = false;
-let unlockView = localStorage.getItem("unlockView") === "teenies" ? "teenies" : "icons";
+const savedUnlockView = localStorage.getItem("unlockView");
+let unlockView = ["icons", "teenies", "dinos"].includes(savedUnlockView) ? savedUnlockView : "icons";
 let allAchievementsUnlocked = localStorage.getItem("allAchievementsUnlocked") === "true";
 let pendingTeenyChests = JSON.parse(localStorage.getItem("pendingTeenyChests") || "[]");
 if (!Array.isArray(pendingTeenyChests)) {
@@ -184,6 +219,8 @@ const coinDisplay = document.getElementById("coin-display");
 const coinCounter = document.getElementById("coin-counter");
 const shardDisplay = document.getElementById("shard-display");
 const shardCounter = document.getElementById("shard-counter");
+const sparkDisplay = document.getElementById("spark-display");
+const sparkCounter = document.getElementById("spark-counter");
 const unlocks = document.getElementById("unlocks");
 const themeOptions = document.getElementById("theme-options");
 const increaseButton = document.querySelector(".start-button");
@@ -194,6 +231,12 @@ const shopUpgrades = document.getElementById("shop-upgrades");
 const bazaarButton = document.getElementById("bazaar-button");
 const bazaarPanel = document.getElementById("bazaar-panel");
 const bazaarUpgrades = document.getElementById("bazaar-upgrades");
+const gardenButton = document.getElementById("garden-button");
+const gardenPanel = document.getElementById("garden-panel");
+const gardenUpgradesContainer = document.getElementById("garden-upgrades");
+const outpostButton = document.getElementById("outpost-button");
+const outpostPanel = document.getElementById("outpost-panel");
+const outpostUpgradesContainer = document.getElementById("outpost-upgrades");
 const resetButton = document.getElementById("reset-button");
 const achievementsButton = document.getElementById("achievements-button");
 const achievementsPanel = document.getElementById("achievements-panel");
@@ -221,6 +264,8 @@ let notificationHideTimer = null;
 let notificationLines = [];
 let autoTimer = null;
 let autoTimerInterval = null;
+let teenyAutoTimer = null;
+let teenyAutoInterval = null;
 let backteenyClickStreak = 0;
 let autoUnlocked = beginAgainCount > 0 || highestCount >= 10000;
 const savedAutoState = localStorage.getItem("autoEnabled");
@@ -847,6 +892,7 @@ const counterDisplayElements = {
   count: { element: counter, getValue: () => count, label: "Count" },
   coins: { element: coinCounter, getValue: () => coins, label: "Coins" },
   shards: { element: shardCounter, getValue: () => shards, label: "Shards" },
+  sparks: { element: sparkCounter, getValue: () => sparks, label: "Sparks" },
   medals: { element: medalCounter, getValue: () => getLifetimeMedals(), label: "Medals" }
 };
 
@@ -1086,6 +1132,145 @@ const teenyDefinitions = [
   { id: "42", name: "TheWatcher", image: "assets/teenies/teeny42-TheWatcher.svg", chosen: true, description: "The achievements section is removed and your medals are shown among the main counters.", effect: {} }
 ];
 
+const dinoMilestones = [];
+for (let threshold = 5000; threshold <= 50000; threshold += 5000) {
+  dinoMilestones.push(threshold);
+}
+for (let threshold = 60000; threshold <= 100000; threshold += 10000) {
+  dinoMilestones.push(threshold);
+}
+for (let threshold = 120000; threshold <= 200000; threshold += 20000) {
+  dinoMilestones.push(threshold);
+}
+dinoMilestones.push(250000, 300000, 400000, 500000, 750000, 1000000);
+
+const dinoDefinitions = [
+  ["t-rex", "T-Rex", "t-rex.png"],
+  ["stegosaurus", "Stegosaurus", "stegosaurus.png"],
+  ["triceratops", "Triceratops", "triceratops.png"],
+  ["pterodactyl", "Pterodactyl", "pterodactyl.png"],
+  ["ankylosaurus", "Ankylosaurus", "ankylosaurus.png"],
+  ["allosaurus", "Allosaurus", "allosaurus.png"],
+  ["brachiosaurus", "Brachiosaurus", "brachiosaurus.png"],
+  ["dilophosaurus", "Dilophosaurus", "dilophosaurus.png"],
+  ["mosasaurus", "Mosasaurus", "mosasaurus.png"],
+  ["elasmosaurus", "Elasmosaurus", "elasmosaurus.png"],
+  ["archaeopteryx", "Archaeopteryx", "archaeopteryx.png"],
+  ["protoceratops", "Protoceratops", "protoceratops.png"],
+  ["carnotaurus", "Carnotaurus", "carnotaurus.png"],
+  ["dimetrodon", "Dimetrodon", "dimetrodon.png"],
+  ["dunkleosteus", "Dunkleosteus", "dunkleosteus.png"],
+  ["ouranosaurus", "Ouranosaurus", "ouranosaurus.png"],
+  ["beipiaosaurus", "Beipiaosaurus", "beipiaosaurus.png"],
+  ["gigantosaurus", "Gigantosaurus", "gigantosaurus.png"],
+  ["quetzalcoatlus", "Quetzalcoatlus", "quetzalcoatlus.png"],
+  ["nautilus", "Nautilus", "nautilus.png"],
+  ["purple-ankylosaurus", "Purple Anky", "purple-ankylosaurus.png"],
+  ["origami-dino", "Origami Dino", "origami-dino.png"],
+  ["toy-dino", "Toy Dino", "toy-dino.png"],
+  ["photographer-dino", "Tourist Dino", "photographer-dino.png"],
+  ["pink-t-rex", "Pink T-Rex", "pink-t-rex.png"],
+  ["google-dino", "Google Dino", "google-dino.svg"]
+].map(function([id, name, file], index) {
+  return {
+    id,
+    name,
+    image: `assets/dinos/${file}`,
+    threshold: dinoMilestones[index]
+  };
+});
+const dinoLockedImage = dinoDefinitions[0].image;
+const medalExchangeSparkCost = 100;
+const medalExchangeMedalsPerExchange = 10000;
+
+const outpostUpgradeTracks = {
+  medalBonus: {
+    name: "New beginning medals",
+    formatValue: value => `+${formatNumber(value)} medals`,
+    levels: [
+      { value: 25, cost: { m: 100 } },
+      { value: 50, cost: { m: 300 } },
+      { value: 100, cost: { m: 800 } },
+      { value: 200, cost: { m: 2000 } },
+      { value: 400, cost: { m: 5000 } }
+    ]
+  },
+  afkCount: {
+    name: "Auto count boost",
+    formatValue: value => `+${value}% auto count`,
+    levels: [
+      { value: 25, cost: { m: 30000 } },
+      { value: 50, cost: { m: 100000 } },
+      { value: 100, cost: { m: 300000 } }
+    ]
+  },
+  afkCoins: {
+    name: "Auto coin boost",
+    formatValue: value => `+${value}% auto coins`,
+    levels: [
+      { value: 50, cost: { m: 30000 } },
+      { value: 100, cost: { m: 100000 } },
+      { value: 200, cost: { m: 300000 } }
+    ]
+  },
+  afkShards: {
+    name: "Auto spark boost",
+    formatValue: value => `+${value}% auto shards`,
+    levels: [
+      { value: 25, cost: { p: 50 } },
+      { value: 50, cost: { p: 150 } },
+      { value: 100, cost: { p: 5000 } }
+    ]
+  },
+  teenyShard: {
+    name: "Teeny spark yield",
+    formatValue: value => `+${value} spark${value === 1 ? "" : "s"} per click`,
+    levels: [
+      { value: 1, cost: { p: 50 } },
+      { value: 2, cost: { p: 150 } },
+      { value: 3, cost: { p: 500 } },
+      { value: 4, cost: { p: 1500 } },
+      { value: 5, cost: { p: 5000 } }
+    ]
+  },
+  teenySpeed: {
+    name: "Teeny auto speed",
+    formatValue: value => `+${value} auto click${value === 1 ? "" : "s"}/s`,
+    levels: [
+      { value: 1, cost: { p: 50 } },
+      { value: 2, cost: { p: 150 } },
+      { value: 3, cost: { p: 500 } },
+      { value: 4, cost: { p: 1500 } },
+      { value: 5, cost: { p: 5000 } }
+    ]
+  },
+  teenyLuck: {
+    name: "Teeny luck",
+    formatValue: value => `${value}% lucky Teeny chance`,
+    levels: [
+      { value: 10, cost: { p: 50 } },
+      { value: 20, cost: { p: 150 } },
+      { value: 30, cost: { p: 500 } },
+      { value: 40, cost: { p: 1500 } },
+      { value: 50, cost: { p: 5000 } }
+    ]
+  }
+};
+
+const outpostOneTimeUpgrades = {
+  keepProgress: {
+    name: "keep progress (count, coins, shards)",
+    cost: { c: 20000, s: 5000 }
+  },
+  teenyClicks: {
+    name: "teeny clicks earn sparks",
+    cost: { m: 100000 }
+  },
+  teenyAuto: {
+    name: "teeny clicks automation",
+    cost: { p: 50 }
+  }
+};
 const advancedUpgradeTracks = {
   startAt: {
     name: "Start next run at",
@@ -1192,9 +1377,9 @@ const advancedUpgradeTracks = {
     currency: "s",
     formatValue: value => `+${value} per exchange`,
     levels: [
-      { value: 1, price: 12 },
-      { value: 2, price: 35 },
-      { value: 3, price: 75 }
+      { value: 1, price: 10000 },
+      { value: 2, price: 30000 },
+      { value: 3, price: 75000 }
     ]
   }
 };
@@ -1323,6 +1508,18 @@ function initializePlaytestState() {
   localStorage.setItem("autoShardExchangeEnabled", "false");
   localStorage.setItem("selectedTheme", selectedTheme);
 
+  Object.keys(outpostUpgrades).forEach(function(key) {
+    outpostUpgrades[key] = typeof outpostUpgrades[key] === "boolean" ? false : 0;
+  });
+  outpostUnlocked = false;
+  dinoUnlocked = [];
+  gardenUnlocked = true;
+  localStorage.setItem("outpostUnlocked", "false");
+  localStorage.setItem("gardenUnlocked", "true");
+  localStorage.setItem("outpostUnlockedAnnounced", "false");
+  localStorage.setItem("outpostUpgrades", JSON.stringify(outpostUpgrades));
+  localStorage.setItem("dinoUnlocked", JSON.stringify(dinoUnlocked));
+
   captureTeenyProgressBaseline();
   saveStats();
   saveUpgrades();
@@ -1349,20 +1546,14 @@ function applyPlaytestLifetimeMedalOverride() {
 // The marker keeps the seeded run from being wiped on every reload.
 const playtestFlagKey = "playtestFlag";
 const wasPlaytesting = localStorage.getItem(playtestFlagKey) === "true";
-if (PLAYTESTING && (!hasSavedProgress || !wasPlaytesting)) {
+const skipPlaytestSeed = sessionStorage.getItem("__dev_skip_playtest_seed") === "1";
+if (skipPlaytestSeed) {
+  sessionStorage.removeItem("__dev_skip_playtest_seed");
+}
+if (PLAYTESTING && !skipPlaytestSeed && (!hasSavedProgress || !wasPlaytesting)) {
   initializePlaytestState();
 }
 localStorage.setItem(playtestFlagKey, String(PLAYTESTING));
-// Ensure special icons and their premium themes are unlocked in playtesting
-// mode even when the seeded run is not re-initialized (wasPlaytesting is true).
-if (PLAYTESTING) {
-  specialIconsUnlocked = getSpecialIconDefinitions().map(icon => icon.id);
-  localStorage.setItem("specialIconsUnlocked", JSON.stringify(specialIconsUnlocked));
-  specialThemeUnlocks = getSpecialIconDefinitions()
-    .map(icon => icon.themeName)
-    .filter(name => name);
-  localStorage.setItem("specialThemeUnlocks", JSON.stringify(specialThemeUnlocks));
-}
 applyPlaytestLifetimeMedalOverride();
 applyWildOneUpgrades();
 processAutomaticShardExchange();
@@ -1386,7 +1577,21 @@ Object.keys(unlockDetails).forEach(function(id) {
 enableIconClicks();
 ensureTeenyView();
 checkSpecialUnlocks();
+syncDinoUnlocks(true);
+if (gardenUnlocked) {
+  renderGarden();
+  renderOutpost();
+  startAutoTeenies();
+  if (localStorage.getItem("gardenUnlockedAnnounced") !== "true") {
+    localStorage.setItem("gardenUnlockedAnnounced", "true");
+    showNotification(["The Watcher is awake. The Garden is now open."]);
+  }
+} else {
+  renderGarden();
+  renderOutpost();
+}
 setInterval(updateSpecialIconTooltips, 1000);
+setInterval(processAutomaticMedalExchange, 1000);
 
 const savedTheme = localStorage.getItem("selectedTheme");
 if (themes.some(theme => theme.name === savedTheme && isThemeUnlocked(theme))) {
@@ -1416,6 +1621,18 @@ shopButton.addEventListener("click", function() {
 bazaarButton.addEventListener("click", function() {
   bazaarPanel.hidden = !bazaarPanel.hidden;
   bazaarButton.setAttribute("aria-expanded", String(!bazaarPanel.hidden));
+  updateIconsVisibility();
+});
+gardenButton.addEventListener("click", function() {
+  gardenPanel.hidden = !gardenPanel.hidden;
+  gardenButton.setAttribute("aria-expanded", String(!gardenPanel.hidden));
+  renderGarden();
+  updateIconsVisibility();
+});
+outpostButton.addEventListener("click", function() {
+  outpostPanel.hidden = !outpostPanel.hidden;
+  outpostButton.setAttribute("aria-expanded", String(!outpostPanel.hidden));
+  renderOutpost();
   updateIconsVisibility();
 });
 achievementsButton.addEventListener("click", function() {
@@ -1451,7 +1668,11 @@ cancelResetButton.addEventListener("click", function() {
 });
 beginAgainChoiceButton.addEventListener("click", function() {
   beginAgainDialog.close();
-  beginAgainReset();
+  if (gardenUnlocked) {
+    beginAgainFromOutpost();
+  } else {
+    beginAgainReset();
+  }
 });
 cancelBeginAgainButton.addEventListener("click", function() {
   beginAgainDialog.close();
@@ -1510,54 +1731,74 @@ function addToCount(amount) {
   if (highestCount !== previousHighestCount) {
     localStorage.setItem("highestCount", highestCount);
   }
-  updateEconomyUI();
+  updateEconomyUI({ skipAchievements: true });
   updateIncreaseButton();
   updateThemeOptions();
   localStorage.setItem("count", count);
 
   const newRewards = [];
+  let iconsChanged = false;
+  const ecsUnlocked = isChosenTeenyUnlocked("36");
   Object.keys(unlockDetails).forEach(function(id) {
-    if (count >= Number(id) && !unlocked.includes(id)) {
+    if (count >= Number(id) && !unlocked.includes(id) && !ecsUnlocked) {
       unlocked.push(id);
       localStorage.setItem("unlocked", JSON.stringify(unlocked));
       showUnlock(id);
+      iconsChanged = true;
     }
   });
+  let clickPowerRewardAdded = false;
   clickMilestones.forEach(function(threshold) {
-    if (previousHighestCount < threshold
-      && highestCount >= threshold
-      && !iconEffectMilestones.click.includes(threshold)) {
-      newRewards.push(`Click power upgraded to +${getClickPoints(threshold)}.`);
+    const crossed = previousHighestCount < threshold && highestCount >= threshold;
+    const already = iconEffectMilestones.click.includes(threshold);
+    if (crossed && !already) {
+      iconEffectMilestones.click.push(threshold);
+      localStorage.setItem("iconEffectMilestones", JSON.stringify(iconEffectMilestones));
+    }
+    if (!ecsUnlocked && crossed && !already && !clickPowerRewardAdded) {
+      newRewards.push(`Click power upgraded to +${getClickPoints(highestCount)}.`);
+      clickPowerRewardAdded = true;
     }
   });
-  themes.forEach(function(theme) {
-    if (theme.threshold !== undefined
-      && !unlockedThemeNames.includes(theme.name)
-      && previousHighestCount < theme.threshold
-      && highestCount >= theme.threshold) {
-      newRewards.push(`Unlocked ${theme.name} theme.`);
-    }
-  });
-  autoMilestones.forEach(function(milestone) {
-    if (previousHighestCount < milestone.threshold
-      && highestCount >= milestone.threshold
-      && !iconEffectMilestones.auto.includes(milestone.threshold)
-      && getAutoClicksPerSecond(milestone.threshold) > getAutoClicksPerSecond(previousHighestCount)) {
-      newRewards.push(`Auto upgraded to ${milestone.clicksPerSecond} click(s) per second.`);
-    }
-  });
+  if (!ecsUnlocked) {
+    themes.forEach(function(theme) {
+      if (theme.threshold !== undefined
+        && !unlockedThemeNames.includes(theme.name)
+        && previousHighestCount < theme.threshold
+        && highestCount >= theme.threshold) {
+        newRewards.push(`Unlocked ${theme.name} theme.`);
+      }
+    });
+  }
+  if (!ecsUnlocked) {
+    autoMilestones.forEach(function(milestone) {
+      if (previousHighestCount < milestone.threshold
+        && highestCount >= milestone.threshold
+        && !iconEffectMilestones.auto.includes(milestone.threshold)
+        && getAutoClicksPerSecond(milestone.threshold) > getAutoClicksPerSecond(previousHighestCount)) {
+        newRewards.push(`Auto upgraded to ${milestone.clicksPerSecond} click(s) per second.`);
+      }
+    });
+  }
   if (previousHighestCount < 5000 && highestCount >= 5000 && !iconClicksUnlocked) {
-    newRewards.push("Unlocked icon clicks.");
+    if (!ecsUnlocked) {
+      newRewards.push("Unlocked icon clicks.");
+    }
     iconClicksUnlocked = true;
     localStorage.setItem("iconClicksUnlocked", "true");
+    iconsChanged = true;
   }
-  enableIconClicks();
+  if (iconsChanged) {
+    enableIconClicks();
+  }
 
   if (highestCount >= 10000 && !autoUnlocked) {
     autoUnlocked = true;
     autoEnabled = localStorage.getItem("autoEnabled") !== "false";
     localStorage.setItem("autoEnabled", String(autoEnabled));
-    newRewards.push(`Unlocked Auto at ${getAutoClicksPerSecond()}/s.`);
+    if (!ecsUnlocked) {
+      newRewards.push(`Unlocked Auto at ${getAutoClicksPerSecond()}/s.`);
+    }
   }
 
   const rewardsToAnnounce = autoPrestigeEnabled ? [] : newRewards;
@@ -1577,19 +1818,376 @@ function addToCount(amount) {
 
 function updateAutoButton() {
   autoButton.hidden = !autoUnlocked;
-  autoButton.textContent = `auto ${getAutoClicksPerSecond()}/s`;
+  const autoLabel = document.body.classList.contains("organize-automation") ? "Auto count" : "Auto";
+  autoButton.textContent = `${autoLabel} ${getAutoClicksPerSecond()}/s`;
   autoButton.setAttribute("aria-pressed", String(autoEnabled));
 }
 
-function updateEconomyUI() {
+function getHiddenButtons() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("hiddenButtons") || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+function applyHiddenButtons() {
+  const hidden = getHiddenButtons();
+  ["shop", "bazaar", "garden", "outpost"].forEach(function(key) {
+    const el = document.getElementById(key + "-button");
+    if (el) {
+      el.classList.toggle("menu-button-hidden", hidden.includes(key));
+    }
+  });
+  const hideAutomations = hidden.includes("automations");
+  const automationRow = document.getElementById("actions-automation");
+  if (automationRow) {
+    automationRow.classList.toggle("menu-button-hidden", hideAutomations);
+  }
+  ["auto-button", "auto-prestige-toggle", "automation-shard-toggle", "automation-spark-toggle"].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.toggle("menu-button-hidden", hideAutomations);
+    }
+  });
+}
+function toggleHiddenButton(key) {
+  const current = getHiddenButtons();
+  const next = current.includes(key) ? current.filter(k => k !== key) : [...current, key];
+  localStorage.setItem("hiddenButtons", JSON.stringify(next));
+  applyHiddenButtons();
+  renderCountersDropdown();
+}
+
+function getHiddenCounters() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("hiddenCounters") || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (error) {
+    return [];
+  }
+}
+function getCounterElementForKey(key) {
+  if (key === "count") {
+    return document.getElementById("counter-count");
+  }
+  if (key === "coins") {
+    return document.getElementById("coin-display");
+  }
+  if (key === "shards") {
+    return document.getElementById("shard-display");
+  }
+  if (key === "sparks") {
+    return document.getElementById("spark-display");
+  }
+  if (key === "medals") {
+    return document.getElementById("medal-display");
+  }
+  return null;
+}
+function applyHiddenCounters() {
+  const hidden = getHiddenCounters();
+  outpostCounterKeys.forEach(function(key) {
+    const el = getCounterElementForKey(key);
+    if (el) {
+      el.classList.toggle("counter-hidden", hidden.includes(key));
+    }
+  });
+  const toggle = document.getElementById("counters-toggle");
+  if (toggle) {
+    toggle.classList.toggle("has-hidden", hidden.length > 0);
+  }
+  renderCountersDropdown();
+}
+function renderCountersDropdown() {
+  const dropdown = document.getElementById("counters-dropdown");
+  if (!dropdown) {
+    return;
+  }
+  const hidden = getHiddenCounters();
+  const labels = { count: "Count", coins: "Coins", shards: "Shards", sparks: "Sparks", medals: "Medals" };
+  dropdown.innerHTML = "";
+  const hiddenButtons = getHiddenButtons();
+  const addRow = function(key, label, pressed, onClick) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "counters-dropdown-row";
+    row.setAttribute("aria-pressed", String(pressed));
+    const name = document.createElement("span");
+    name.className = "counters-dropdown-name";
+    name.textContent = label;
+    const check = document.createElement("span");
+    check.className = "counters-dropdown-check";
+    check.textContent = pressed ? "\u2713" : "";
+    check.setAttribute("aria-hidden", "true");
+    row.append(name, check);
+    row.addEventListener("click", function(event) {
+      event.stopPropagation();
+      onClick();
+    });
+    dropdown.appendChild(row);
+  };
+  outpostCounterKeys.forEach(function(key) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "counters-dropdown-row";
+    row.setAttribute("aria-pressed", String(!hidden.includes(key)));
+    const name = document.createElement("span");
+    name.className = "counters-dropdown-name";
+    name.textContent = labels[key];
+    const check = document.createElement("span");
+    check.className = "counters-dropdown-check";
+    check.textContent = hidden.includes(key) ? "" : "\u2713";
+    check.setAttribute("aria-hidden", "true");
+    row.append(name, check);
+    row.addEventListener("click", function(event) {
+      event.stopPropagation();
+      const current = getHiddenCounters();
+      const next = current.includes(key) ? current.filter(k => k !== key) : [...current, key];
+      localStorage.setItem("hiddenCounters", JSON.stringify(next));
+      applyHiddenCounters();
+    });
+    dropdown.appendChild(row);
+  });
+  addRow("shop", "Shop", !hiddenButtons.includes("shop"), function() { toggleHiddenButton("shop"); });
+  addRow("bazaar", "Bazaar", !hiddenButtons.includes("bazaar"), function() { toggleHiddenButton("bazaar"); });
+  addRow("garden", "Garden", !hiddenButtons.includes("garden"), function() { toggleHiddenButton("garden"); });
+  addRow("outpost", "Outpost", !hiddenButtons.includes("outpost"), function() { toggleHiddenButton("outpost"); });
+  addRow("automations", "Automations", !hiddenButtons.includes("automations"), function() { toggleHiddenButton("automations"); });
+  const sticky = localStorage.getItem("buttonStyle") === "sticky";
+  addRow("buttonStyle", "Sticky button width", sticky, function() {
+    const next = sticky ? "hug" : "sticky";
+    localStorage.setItem("buttonStyle", next);
+    document.body.classList.toggle("button-style-sticky", next === "sticky");
+    renderCountersDropdown();
+  });
+}
+function updateBeginAgainButton() {
+  const button = document.getElementById("begin-again-button");
+  if (!button) {
+    return;
+  }
+  button.hidden = !gardenUnlocked;
+  button.textContent = `Begin again +${formatNumber(getNewBeginningMedalReward())}`;
+}
+function setupOutpostChrome() {
+  const themesToggle = document.getElementById("themes-toggle");
+  const countersToggle = document.getElementById("counters-toggle");
+  const countersDropdown = document.getElementById("counters-dropdown");
+  const beginAgainButton = document.getElementById("begin-again-button");
+
+  if (themesToggle && !themesToggle.dataset.bound) {
+    themesToggle.dataset.bound = "true";
+    const collapsed = localStorage.getItem("themesCollapsed") === "true";
+    document.body.classList.toggle("themes-collapsed", collapsed);
+    themesToggle.setAttribute("aria-expanded", String(!collapsed));
+    themesToggle.addEventListener("click", function(event) {
+      event.stopPropagation();
+      const isCollapsed = document.body.classList.toggle("themes-collapsed");
+      localStorage.setItem("themesCollapsed", String(isCollapsed));
+      themesToggle.setAttribute("aria-expanded", String(!isCollapsed));
+      themesToggle.setAttribute("aria-label", isCollapsed ? "Show themes" : "Hide themes");
+    });
+  }
+
+  if (countersToggle && !countersToggle.dataset.bound) {
+    countersToggle.dataset.bound = "true";
+    countersToggle.addEventListener("click", function(event) {
+      event.stopPropagation();
+      const open = !countersDropdown.hidden;
+      countersDropdown.hidden = open;
+      countersToggle.setAttribute("aria-expanded", String(!open));
+      if (!open) {
+        renderCountersDropdown();
+      }
+    });
+  }
+
+  if (countersDropdown && !countersDropdown.dataset.bound) {
+    countersDropdown.dataset.bound = "true";
+    countersDropdown.addEventListener("click", function(event) {
+      event.stopPropagation();
+    });
+  }
+
+  if (!document.body.dataset.outpostChromeDocBound) {
+    document.body.dataset.outpostChromeDocBound = "true";
+    document.addEventListener("click", function() {
+      const dd = document.getElementById("counters-dropdown");
+      const ct = document.getElementById("counters-toggle");
+      if (dd && !dd.hidden) {
+        dd.hidden = true;
+        ct.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  const mainToggle = document.getElementById("main-toggle");
+  if (mainToggle && !mainToggle.dataset.bound) {
+    mainToggle.dataset.bound = "true";
+    const mainCollapsed = localStorage.getItem("mainCollapsed") === "true";
+    document.body.classList.toggle("main-collapsed", mainCollapsed);
+    mainToggle.setAttribute("aria-expanded", String(!mainCollapsed));
+    mainToggle.addEventListener("click", function(event) {
+      event.stopPropagation();
+      const collapsed = document.body.classList.toggle("main-collapsed");
+      localStorage.setItem("mainCollapsed", String(collapsed));
+      mainToggle.setAttribute("aria-expanded", String(!collapsed));
+      mainToggle.setAttribute("aria-label", collapsed ? "Expand main panel" : "Collapse main panel");
+    });
+  }
+
+  if (beginAgainButton && !beginAgainButton.dataset.bound) {
+    beginAgainButton.dataset.bound = "true";
+    beginAgainButton.addEventListener("click", function(event) {
+      event.stopPropagation();
+      beginAgainFromOutpost();
+    });
+  }
+}
+
+function setupOrganizeAutomation() {
+  const content = document.querySelector(".content");
+  const actionsMenu = document.querySelector(".actions-menu");
+  const actionsPlay = document.querySelector(".actions-play");
+  if (!content || !actionsMenu || !actionsPlay || document.getElementById("actions-automation")) {
+    return;
+  }
+
+  const autoButton = document.getElementById("auto-button");
+  const autoPrestige = document.getElementById("auto-prestige-toggle");
+  const autoShard = document.createElement("button");
+  autoShard.type = "button";
+  autoShard.id = "automation-shard-toggle";
+  autoShard.className = "auto-button encode-sans-semi-expanded-regular";
+  autoShard.addEventListener("click", function(event) {
+    event.stopPropagation();
+    autoShardExchangeEnabled = !autoShardExchangeEnabled;
+    localStorage.setItem("autoShardExchangeEnabled", String(autoShardExchangeEnabled));
+    if (autoShardExchangeEnabled) convertCoinsToShards();
+    updateEconomyUI();
+    updateAutomationButtons();
+  });
+
+  const autoSparks = document.createElement("button");
+  autoSparks.type = "button";
+  autoSparks.id = "automation-spark-toggle";
+  autoSparks.className = "auto-button encode-sans-semi-expanded-regular";
+  autoSparks.addEventListener("click", function(event) {
+    event.stopPropagation();
+    outpostUpgrades.teenyAutoEnabled = !outpostUpgrades.teenyAutoEnabled;
+    saveOutpostUpgrades();
+    if (outpostUpgrades.teenyAutoEnabled) startAutoTeenies(); else stopAutoTeenies();
+    updateAutomationButtons();
+  });
+
+  const automation = document.createElement("div");
+  automation.className = "actions actions-automation";
+  automation.id = "actions-automation";
+  automation.appendChild(autoButton);
+  automation.appendChild(autoPrestige);
+  automation.appendChild(autoShard);
+  automation.appendChild(autoSparks);
+  actionsMenu.insertAdjacentElement("afterend", automation);
+
+  // pre-outpost location restored if organize automation isn't active
+  window.__autoButtonHome = actionsPlay;
+}
+
+function updateAutomationButtons() {
+  const organize = Boolean(outpostUnlocked && outpostUpgrades.organizeAutomation);
+  document.body.classList.toggle("organize-automation", organize);
+  if (organize) {
+    setupOrganizeAutomation();
+  }
+  const autoButton = document.getElementById("auto-button");
+  const autoPrestige = document.getElementById("auto-prestige-toggle");
+  const autoShard = document.getElementById("automation-shard-toggle");
+  const autoSparks = document.getElementById("automation-spark-toggle");
+  const actionsPlay = document.querySelector(".actions-play");
+
+  if (organize) {
+    const automationRow = document.getElementById("actions-automation");
+    if (automationRow) {
+      const expected = [autoButton, autoPrestige, autoShard, autoSparks].filter(Boolean);
+      const needsSync = expected.length !== automationRow.children.length
+        || expected.some((el, idx) => automationRow.children[idx] !== el);
+      if (needsSync) {
+        expected.forEach(function(el) { automationRow.appendChild(el); });
+      }
+    }
+    if (autoButton) autoButton.classList.remove("auto-button-in-play");
+    if (autoPrestige) autoPrestige.classList.add("auto-button");
+  } else {
+    if (actionsPlay && autoButton && autoButton.parentElement !== actionsPlay) {
+      const beginAgain = document.getElementById("begin-again-button");
+      actionsPlay.insertBefore(autoButton, beginAgain || actionsPlay.children[1] || null);
+    }
+    if (autoPrestige) {
+      autoPrestige.classList.remove("auto-button");
+      const resetDialog = document.getElementById("reset-dialog");
+      const dialogActions = resetDialog ? resetDialog.querySelector(".reset-dialog-actions") : null;
+      if (dialogActions && autoPrestige.parentElement !== dialogActions) {
+        dialogActions.appendChild(autoPrestige);
+      }
+    }
+  }
+
+  if (autoShard) {
+    autoShard.hidden = !organize || !teenyUnlocked.includes(autoShardExchangeTeenyId);
+    autoShard.textContent = `Auto shards: ${autoShardExchangeEnabled ? "on" : "off"}`;
+    autoShard.setAttribute("aria-pressed", String(autoShardExchangeEnabled));
+  }
+  if (autoSparks) {
+    autoSparks.hidden = !organize || !outpostUpgrades.teenyAuto;
+    autoSparks.textContent = `Auto sparks: ${outpostUpgrades.teenyAutoEnabled ? "on" : "off"}`;
+    autoSparks.setAttribute("aria-pressed", String(outpostUpgrades.teenyAutoEnabled));
+  }
+  if (autoPrestige) autoPrestige.hidden = !organize;
+  if (autoButton) autoButton.hidden = !autoUnlocked;
+
+  updateAutoButton();
+  applyHiddenButtons();
+}
+
+function updateOutpostChrome() {
+  setupOutpostChrome();
+  updateAutomationButtons();
+  const themesToggle = document.getElementById("themes-toggle");
+  const countersToggle = document.getElementById("counters-toggle");
+  if (themesToggle) {
+    themesToggle.hidden = !gardenUnlocked;
+  }
+  if (countersToggle) {
+    countersToggle.hidden = !gardenUnlocked;
+  }
+  updateBeginAgainButton();
+  applyHiddenCounters();
+  applyHiddenButtons();
+  document.body.classList.toggle("button-style-sticky", localStorage.getItem("buttonStyle") === "sticky");
+  const mainToggle = document.getElementById("main-toggle");
+  if (mainToggle) {
+    if (gardenUnlocked) {
+      localStorage.setItem("mainToggleUnlocked", "true");
+    }
+    mainToggle.hidden = !(gardenUnlocked || localStorage.getItem("mainToggleUnlocked") === "true");
+  }
+}
+
+function updateEconomyUI(options = {}) {
+  document.body.classList.toggle("garden-unlocked", Boolean(gardenUnlocked));
+  updateOutpostChrome();
   if (coins > 0) {
     shopUnlocked = true;
     localStorage.setItem("shopUnlocked", "true");
   }
   applyWildOneUpgrades();
-  checkAchievements();
+  if (!options.skipAchievements) {
+    checkAchievements();
+  }
   updateCounterDisplays();
   shardDisplay.hidden = shards === 0 && !bazaarUnlocked;
+  sparkDisplay.hidden = !outpostUpgrades.teenyClicks;
   const earnedCoins = getPrestigeCoins();
   resetButton.textContent = earnedCoins > 0 ? `Reset +${earnedCoins}c` : "Reset";
   if (resetDialog.open) {
@@ -1599,15 +2197,39 @@ function updateEconomyUI() {
   coinDisplay.hidden = !shopUnlocked && coins === 0 && shards === 0;
   shopButton.hidden = !shopUnlocked;
   bazaarButton.hidden = !bazaarUnlocked;
+  if (!gardenUnlocked && isChosenTeenyUnlocked(watcherTeenyId)) {
+    gardenUnlocked = true;
+    localStorage.setItem("gardenUnlocked", "true");
+    if (document.getElementById("unlock-toggle")) {
+      ensureDinoView();
+    }
+    renderGarden();
+  }
+  gardenButton.hidden = !gardenUnlocked;
+  if (!gardenUnlocked) {
+    gardenPanel.hidden = true;
+  }
+  if (outpostButton) {
+    outpostButton.hidden = !outpostUnlocked;
+  }
+  if (!outpostUnlocked && outpostPanel) {
+    outpostPanel.hidden = true;
+  }
   applyWatcherUI();
   medalsContainer.hidden = !shopUnlocked;
   updateAutoPrestigeButton();
   updateTeenyProgress();
+  if (gardenUnlocked) {
+    updateOutpostAffordability();
+  }
 }
 
 function applyWatcherUI() {
   if (!isChosenTeenyUnlocked(watcherTeenyId)) {
     medalDisplay.hidden = true;
+    if (achievementsButton) {
+      achievementsButton.hidden = !shopUnlocked;
+    }
     return;
   }
 
@@ -1630,7 +2252,7 @@ function updateAutoPrestigeButton() {
 }
 
 function updateIconsVisibility() {
-  const openPanels = [shopPanel, bazaarPanel, achievementsPanel].filter(panel => !panel.hidden);
+  const openPanels = [shopPanel, bazaarPanel, achievementsPanel, gardenPanel, outpostPanel].filter(panel => !panel.hidden);
   const fixedHeight = themeOptions.scrollHeight + document.querySelector(".content").scrollHeight + medalsContainer.scrollHeight;
   const panelsHeight = openPanels.reduce((height, panel) => height + panel.scrollHeight, 0);
   const gapCount = openPanels.length + 2;
@@ -1709,6 +2331,249 @@ function saveStats() {
   localStorage.setItem("gameStats", JSON.stringify(gameStats));
 }
 
+function saveOutpostUpgrades() {
+  localStorage.setItem("outpostUpgrades", JSON.stringify(outpostUpgrades));
+}
+
+function getOutpostTrackLevel(trackId) {
+  return Math.max(0, Number(outpostUpgrades[trackId]) || 0);
+}
+
+function getOutpostTrackValue(trackId) {
+  const track = outpostUpgradeTracks[trackId];
+  if (!track) {
+    return 0;
+  }
+  const level = getOutpostTrackLevel(trackId);
+  if (level === 0) {
+    return 0;
+  }
+  return track.levels[Math.min(level, track.levels.length) - 1].value;
+}
+
+function isOutpostTrackMaxed(trackId) {
+  return getOutpostTrackLevel(trackId) >= outpostUpgradeTracks[trackId].levels.length;
+}
+
+function isOutpostFeatureVisible(featureId) {
+  if (featureId === "afkShards") {
+    return outpostUpgrades.teenyAuto;
+  }
+  if (["teenyShard", "teenySpeed", "teenyLuck"].includes(featureId)) {
+    return outpostUpgrades.teenyAuto;
+  }
+  if (featureId === "teenyAuto") {
+    return outpostUpgrades.teenyClicks;
+  }
+  return true;
+}
+
+function areAllOutpostUpgradesComplete() { return areAllGardenUpgradesComplete(); }
+function areAllGardenUpgradesComplete() {
+  // medalBonus lives in Outpost; keyToOutpost/organizeAutomation come after Garden is maxed.
+  const tracksComplete = Object.keys(outpostUpgradeTracks)
+    .filter(trackId => trackId !== "medalBonus")
+    .every(isOutpostTrackMaxed);
+  const oneTimeComplete = Object.keys(outpostOneTimeUpgrades)
+    .every(featureId => outpostUpgrades[featureId] === true);
+  return tracksComplete && oneTimeComplete;
+}
+
+function getNewBeginningMedalReward() {
+  const baseMedals = isChosenTeenyUnlocked(zibzobTeenyId) ? getMaxMedals() : 0;
+  return baseMedals + getOutpostTrackValue("medalBonus");
+}
+
+function getAutoCountMultiplier() {
+  return 1 + getOutpostTrackValue("afkCount") / 100;
+}
+
+function getAutoCoinMultiplier() {
+  return 1 + getOutpostTrackValue("afkCoins") / 100;
+}
+
+function getAutoShardMultiplier() {
+  return 1 + getOutpostTrackValue("afkShards") / 100;
+}
+
+function getTeenySparkYield() {
+  return 1 + getOutpostTrackValue("teenyShard");
+}
+
+function getTeenyAutoClicksPerSecond() {
+  return outpostUpgrades.teenyAuto && outpostUpgrades.teenyAutoEnabled ? 1 + getOutpostTrackValue("teenySpeed") : 0;
+}
+
+function canAffordOutpostCost(cost) {
+  if (!cost) {
+    return true;
+  }
+  return (Number(cost.c) || 0) <= coins
+    && (Number(cost.s) || 0) <= shards
+    && (Number(cost.p) || 0) <= sparks
+    && (Number(cost.m) || 0) <= getLifetimeMedals();
+}
+
+function payOutpostCost(cost) {
+  if (!canAffordOutpostCost(cost)) {
+    return false;
+  }
+  coins -= Number(cost.c) || 0;
+  shards -= Number(cost.s) || 0;
+  const sparkCost = Number(cost.p) || 0;
+  if (sparkCost > 0) {
+    sparks = Math.max(0, sparks - sparkCost);
+    localStorage.setItem("sparks", String(sparks));
+  }
+  const medalCost = Number(cost.m) || 0;
+  if (medalCost > 0) {
+    lifetimeMedals = Math.max(0, getLifetimeMedals() - medalCost);
+    localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
+  }
+  localStorage.setItem("coins", String(coins));
+  localStorage.setItem("shards", String(shards));
+  return true;
+}
+
+function formatOutpostCost(cost) {
+  const parts = [];
+  if (Number(cost.c) > 0) {
+    parts.push(`${formatNumber(Number(cost.c))} coins`);
+  }
+  if (Number(cost.s) > 0) {
+    parts.push(`${formatNumber(Number(cost.s))} shard${Number(cost.s) === 1 ? "" : "s"}`);
+  }
+  if (Number(cost.p) > 0) {
+    parts.push(`${formatNumber(Number(cost.p))} spark${Number(cost.p) === 1 ? "" : "s"}`);
+  }
+  if (Number(cost.m) > 0) {
+    parts.push(`${formatNumber(Number(cost.m))} medal${Number(cost.m) === 1 ? "" : "s"}`);
+  }
+  return parts.join(" + ");
+}
+
+function syncDinoUnlocks(silent = false) {
+  if (!areDinosUnlocked()) {
+    return [];
+  }
+  const newlyUnlocked = dinoDefinitions.filter(dino =>
+    !dinoUnlocked.includes(dino.id) && getLifetimeMedals() >= dino.threshold);
+  if (newlyUnlocked.length === 0) {
+    return [];
+  }
+
+  newlyUnlocked.forEach(dino => dinoUnlocked.push(dino.id));
+  localStorage.setItem("dinoUnlocked", JSON.stringify(dinoUnlocked));
+  renderDinos();
+  if (!silent) {
+    const names = newlyUnlocked.map(dino => dino.name);
+    showNotification([
+      names.length === 1
+        ? `Dino unlocked: ${names[0]}.`
+        : `Unlocked ${names.length} dinos: ${names.join(", ")}.`
+    ]);
+  }
+  return newlyUnlocked;
+}
+
+function collectTeenySparks(teeny, isAuto) {
+  if (!gardenUnlocked || !teenyUnlocked.includes(teeny.id)) {
+    return 0;
+  }
+
+  let amount = getTeenySparkYield();
+  if (isAuto) {
+    amount *= getAutoShardMultiplier();
+  }
+  const luckChance = getOutpostTrackValue("teenyLuck");
+  if (luckChance > 0 && Math.random() * 100 < luckChance) {
+    amount *= 5;
+  }
+  amount = Math.max(1, Math.round(amount));
+  sparks += amount;
+  localStorage.setItem("sparks", String(sparks));
+  updateCounterDisplays();
+  if (sparkDisplay) {
+    sparkDisplay.hidden = !outpostUpgrades.teenyClicks;
+  }
+  updateOutpostAffordability();
+  processAutomaticMedalExchange();
+  return amount;
+}
+
+function animateTeenyTile(teenyId) {
+  const image = document.querySelector(`#teeny-grid [data-teeny-id="${teenyId}"] img`);
+  if (!image) {
+    return;
+  }
+  image.classList.remove("icon-clicked");
+  requestAnimationFrame(function() {
+    image.classList.add("icon-clicked");
+  });
+}
+
+function startAutoTeenies() {
+  if (!outpostUpgrades.teenyAuto || !outpostUpgrades.teenyAutoEnabled) {
+    stopAutoTeenies();
+    return;
+  }
+
+  const interval = 1000 / Math.max(1, getTeenyAutoClicksPerSecond());
+  if (teenyAutoTimer !== null && teenyAutoInterval === interval) {
+    return;
+  }
+  stopAutoTeenies();
+  teenyAutoInterval = interval;
+  teenyAutoTimer = setInterval(function() {
+    if (pendingTeenyChests.length > 0) {
+      return;
+    }
+    const candidates = teenyDefinitions.filter(teeny =>
+      teeny.id !== "35" && teenyUnlocked.includes(teeny.id));
+    if (candidates.length === 0) {
+      return;
+    }
+    const teeny = candidates[Math.floor(Math.random() * candidates.length)];
+    collectTeenySparks(teeny, true);
+    animateTeenyTile(teeny.id);
+  }, interval);
+}
+
+function stopAutoTeenies() {
+  clearInterval(teenyAutoTimer);
+  teenyAutoTimer = null;
+  teenyAutoInterval = null;
+}
+
+function convertSparksToMedals(medalCount = 1) {
+  if (!outpostUpgrades.medalExchange) {
+    return 0;
+  }
+  const affordable = Math.min(medalCount, Math.floor(sparks / medalExchangeSparkCost));
+  if (affordable <= 0) {
+    return 0;
+  }
+  sparks -= affordable * medalExchangeSparkCost;
+  lifetimeMedals = getLifetimeMedals() + affordable * medalExchangeMedalsPerExchange;
+  localStorage.setItem("sparks", String(sparks));
+  localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
+  updateCounterDisplays();
+  renderAchievements();
+  syncDinoUnlocks();
+  renderDinos();
+  updateOutpostAffordability();
+  return affordable;
+}
+
+function processAutomaticMedalExchange() {
+  if (!outpostUpgrades.medalExchangeAuto
+    || !outpostUpgrades.medalExchangeAutoBought
+    || sparks < medalExchangeSparkCost) {
+    return 0;
+  }
+  return convertSparksToMedals(Infinity);
+}
+
 function getMedals() {
   return achievementDefinitions
     .filter(achievement => unlockedAchievements.includes(achievement.id))
@@ -1728,6 +2593,8 @@ function addLifetimeMedals(amount) {
   localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
   renderAchievements();
   checkSpecialUnlocks();
+  syncDinoUnlocks();
+  renderDinos();
 }
 
 function getMaxMedals() {
@@ -1815,7 +2682,7 @@ function checkSpecialUnlocks() {
   let themesChanged = false;
   const icons = getSpecialIconDefinitions();
   // Ecs (teeny 36) keeps all icons including special ones, so don't remove them.
-  const ecsActive = (typeof teenyUnlocked !== "undefined" && teenyUnlocked.includes("36")) || PLAYTESTING;
+  const ecsActive = typeof teenyUnlocked !== "undefined" && teenyUnlocked.includes("36");
   specialIconsUnlocked = specialIconsUnlocked.filter(function(id) {
     const icon = icons.find(candidate => candidate.id === id);
     if (["coin-factory", "medal-hat"].includes(id) && icon && !icon.unlockedWhen() && !ecsActive) {
@@ -1912,9 +2779,17 @@ function buildMedals() {
   renderMedals();
 }
 
+function getCurrentMaxUpgradeValue(trackId) {
+  const track = advancedUpgradeTracks[trackId];
+  // Only count levels available right now; later teeny-gated levels don't make a track impossible to max early.
+  const availableLevels = track.levels.filter(level => !level.teenyId || teenyUnlocked.includes(level.teenyId));
+  if (availableLevels.length === 0) {
+    return upgrades[trackId];
+  }
+  return availableLevels[availableLevels.length - 1].value;
+}
 function isUpgradeTrackMaxed(trackId) {
-  const levels = advancedUpgradeTracks[trackId].levels;
-  return upgrades[trackId] >= levels[levels.length - 1].value;
+  return upgrades[trackId] >= getCurrentMaxUpgradeValue(trackId);
 }
 
 function getMaxedShopUpgradeCount() {
@@ -2173,21 +3048,24 @@ function renderShop() {
         return "Bought a shard.";
       }
     );
-    if (teenyUnlocked.includes(autoShardExchangeTeenyId)) {
+    if (teenyUnlocked.includes(autoShardExchangeTeenyId) && !(outpostUnlocked && outpostUpgrades.organizeAutomation)) {
       const autoExchangeButton = document.createElement("button");
       autoExchangeButton.type = "button";
       autoExchangeButton.className = "shop-buy-button auto-shard-exchange-toggle";
       autoExchangeButton.textContent = `Auto: ${autoShardExchangeEnabled ? "on" : "off"}`;
       autoExchangeButton.setAttribute("aria-label", `Automatically exchange coins for shards: ${autoShardExchangeEnabled ? "on" : "off"}`);
       autoExchangeButton.setAttribute("aria-pressed", String(autoShardExchangeEnabled));
-      autoExchangeButton.addEventListener("click", function() {
+      autoExchangeButton.addEventListener("click", function(event) {
+        event.stopPropagation();
         autoShardExchangeEnabled = !autoShardExchangeEnabled;
         localStorage.setItem("autoShardExchangeEnabled", String(autoShardExchangeEnabled));
+        autoExchangeButton.textContent = `Auto: ${autoShardExchangeEnabled ? "on" : "off"}`;
+        autoExchangeButton.setAttribute("aria-label", `Automatically exchange coins for shards: ${autoShardExchangeEnabled ? "on" : "off"}`);
+        autoExchangeButton.setAttribute("aria-pressed", String(autoShardExchangeEnabled));
         if (autoShardExchangeEnabled) {
           convertCoinsToShards();
         }
         updateEconomyUI();
-        renderShop();
       });
       exchangeOffer.appendChild(autoExchangeButton);
     }
@@ -2232,7 +3110,7 @@ function getAdvancedUpgradeProgress(trackId) {
   if (!next) {
     return { available: null, locked: null };
   }
-  return teenyUnlocked.includes(next.teenyId)
+  return (!next.teenyId || teenyUnlocked.includes(next.teenyId))
     ? { available: next, locked: null }
     : { available: null, locked: next };
 }
@@ -2515,6 +3393,353 @@ function renderBazaar() {
   updateIconsVisibility();
 }
 
+function updateOutpostAffordability() {
+  [
+    [gardenPanel, gardenUpgradesContainer],
+    [outpostPanel, outpostUpgradesContainer]
+  ].forEach(function([panel, container]) {
+    if (!container || (panel && panel.hidden)) {
+      return;
+    }
+    container.querySelectorAll("button[data-outpost-cost='true']").forEach(function(button) {
+      const cost = {
+        c: Number(button.dataset.costC) || 0,
+        s: Number(button.dataset.costS) || 0,
+        p: Number(button.dataset.costP) || 0,
+        m: Number(button.dataset.costM) || 0
+      };
+      button.disabled = !canAffordOutpostCost(cost);
+    });
+    container.querySelectorAll(".medal-exchange-buy-button").forEach(function(button) {
+      button.disabled = sparks < medalExchangeSparkCost;
+    });
+  });
+}
+
+function addOutpostOffer(name, value, cost, purchase, status = "", description = "", buttonLabel = "", appendTarget = gardenUpgradesContainer) {
+  const offer = document.createElement("div");
+  offer.className = "shop-upgrade outpost-upgrade";
+
+  const descriptionLine = document.createElement("p");
+  descriptionLine.textContent = value ? `${name}: ${value}${status ? ` (${status})` : ""}` : `${name}${status ? ` (${status})` : ""}`;
+  offer.appendChild(descriptionLine);
+
+  if (description) {
+    const detail = document.createElement("p");
+    detail.className = "outpost-upgrade-description";
+    detail.textContent = description;
+    offer.appendChild(detail);
+  }
+
+  if (cost && purchase) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "shop-buy-button";
+    button.textContent = buttonLabel || `Buy (${formatOutpostCost(cost)})`;
+    button.dataset.outpostCost = "true";
+    button.dataset.costC = String(Number(cost.c) || 0);
+    button.dataset.costS = String(Number(cost.s) || 0);
+    button.dataset.costP = String(Number(cost.p) || 0);
+    button.dataset.costM = String(Number(cost.m) || 0);
+    button.disabled = !canAffordOutpostCost(cost);
+    button.addEventListener("click", function() {
+      if (!payOutpostCost(cost)) {
+        return;
+      }
+      purchase();
+      saveOutpostUpgrades();
+      updateEconomyUI();
+      updateIncreaseButton();
+      updateAutoButton();
+      if (outpostUpgrades.teenyAuto) {
+        startAutoTeenies();
+      }
+      renderShop();
+      renderBazaar();
+      renderDinos();
+      renderGarden();
+      renderOutpost();
+    });
+    offer.appendChild(button);
+  } else if (purchase) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "shop-buy-button";
+    button.textContent = buttonLabel || "Buy";
+    button.addEventListener("click", function() {
+      purchase();
+      saveOutpostUpgrades();
+      updateEconomyUI();
+      updateIncreaseButton();
+      updateAutoButton();
+      renderShop();
+      renderBazaar();
+      renderGarden();
+      renderOutpost();
+    });
+    offer.appendChild(button);
+  }
+
+  appendTarget.appendChild(offer);
+  return offer;
+}
+
+function addOutpostTrack(trackId, appendTarget = gardenUpgradesContainer) {
+  const track = outpostUpgradeTracks[trackId];
+  const level = getOutpostTrackLevel(trackId);
+  const isMaxed = level >= track.levels.length;
+  const nextLevel = isMaxed ? null : track.levels[level];
+  const value = nextLevel ? nextLevel.value : track.levels[track.levels.length - 1].value;
+  const status = isMaxed ? "max" : `Level ${level + 1}/${track.levels.length}`;
+  addOutpostOffer(
+    track.name,
+    track.formatValue(value),
+    nextLevel ? nextLevel.cost : null,
+    nextLevel ? function() {
+      outpostUpgrades[trackId] = level + 1;
+      showNotification([`${track.name} upgraded to ${track.formatValue(value)}.`]);
+    } : null,
+    status,
+    track.description,
+    "",
+    appendTarget
+  );
+}
+
+function addOutpostOneTime(featureId, appendTarget = gardenUpgradesContainer) {
+  const upgrade = outpostOneTimeUpgrades[featureId];
+  const owned = outpostUpgrades[featureId] === true;
+  addOutpostOffer(
+    upgrade.name,
+    owned ? "owned" : "",
+    owned ? null : upgrade.cost,
+    owned ? null : function() {
+      outpostUpgrades[featureId] = true;
+      showNotification([`${upgrade.name} unlocked.`]);
+    },
+    "",
+    upgrade.description,
+    "",
+    appendTarget
+  );
+}
+
+function addMedalExchange() {
+  const autoCost = { p: 5000, m: 50000 };
+  const exchangeOffer = addOutpostOffer(
+    "Medal exchange",
+    `${formatNumber(medalExchangeSparkCost)} sparks = ${formatNumber(medalExchangeMedalsPerExchange)} medals`,
+    null,
+    null,
+    "",
+    ""
+  );
+
+  const buyButton = document.createElement("button");
+  buyButton.type = "button";
+  buyButton.className = "shop-buy-button medal-exchange-buy-button";
+  buyButton.textContent = `Buy (${formatNumber(medalExchangeSparkCost)} sparks)`;
+  buyButton.disabled = sparks < medalExchangeSparkCost;
+  buyButton.addEventListener("click", function(event) {
+    event.stopPropagation();
+    if (convertSparksToMedals(1) <= 0) {
+      return;
+    }
+    updateEconomyUI();
+    renderGarden();
+  });
+  exchangeOffer.appendChild(buyButton);
+
+  const autoButton = document.createElement("button");
+  autoButton.type = "button";
+  autoButton.className = "shop-buy-button medal-exchange-auto-toggle";
+  if (!outpostUpgrades.medalExchangeAutoBought) {
+    autoButton.textContent = `Auto (${formatOutpostCost(autoCost)})`;
+    autoButton.dataset.outpostCost = "true";
+    autoButton.dataset.costC = String(autoCost.c || 0);
+    autoButton.dataset.costS = String(autoCost.s || 0);
+    autoButton.dataset.costP = String(autoCost.p || 0);
+    autoButton.dataset.costM = String(autoCost.m || 0);
+    autoButton.disabled = !canAffordOutpostCost(autoCost);
+    autoButton.addEventListener("click", function() {
+      if (!payOutpostCost(autoCost)) {
+        return;
+      }
+      outpostUpgrades.medalExchangeAutoBought = true;
+      saveOutpostUpgrades();
+      updateEconomyUI();
+      renderGarden();
+    });
+  } else {
+    autoButton.classList.add("medal-exchange-auto-toggle");
+    autoButton.textContent = `Auto: ${outpostUpgrades.medalExchangeAuto ? "on" : "off"}`;
+    autoButton.setAttribute("aria-pressed", String(outpostUpgrades.medalExchangeAuto));
+    autoButton.setAttribute("aria-label", `Automatically exchange shards for medals: ${outpostUpgrades.medalExchangeAuto ? "on" : "off"}`);
+    autoButton.addEventListener("click", function(event) {
+      event.stopPropagation();
+      outpostUpgrades.medalExchangeAuto = !outpostUpgrades.medalExchangeAuto;
+      saveOutpostUpgrades();
+      autoButton.textContent = `Auto: ${outpostUpgrades.medalExchangeAuto ? "on" : "off"}`;
+      autoButton.setAttribute("aria-pressed", String(outpostUpgrades.medalExchangeAuto));
+      autoButton.setAttribute("aria-label", `Automatically exchange shards for medals: ${outpostUpgrades.medalExchangeAuto ? "on" : "off"}`);
+      if (outpostUpgrades.medalExchangeAuto) {
+        processAutomaticMedalExchange();
+      }
+    });
+  }
+  exchangeOffer.appendChild(autoButton);
+}
+
+function addTeenyAuto() {
+  const upgrade = outpostOneTimeUpgrades.teenyAuto;
+  if (!outpostUpgrades.teenyAuto) {
+    addOutpostOffer(
+      upgrade.name,
+      "",
+      upgrade.cost,
+      function() {
+        outpostUpgrades.teenyAuto = true;
+        outpostUpgrades.teenyAutoEnabled = true;
+        showNotification([`${upgrade.name} unlocked.`]);
+      },
+      "",
+      ""
+    );
+    return;
+  }
+
+  if (outpostUnlocked && outpostUpgrades.organizeAutomation) {
+    addOutpostOffer(upgrade.name, "owned", null, null);
+    return;
+  }
+
+  const offer = document.createElement("div");
+  offer.className = "shop-upgrade outpost-upgrade";
+  const descriptionLine = document.createElement("p");
+  descriptionLine.textContent = upgrade.name;
+  offer.appendChild(descriptionLine);
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "shop-buy-button teeny-auto-toggle";
+  const updateToggleLabel = function() {
+    toggle.textContent = outpostUpgrades.teenyAutoEnabled ? "on" : "off";
+    toggle.setAttribute("aria-pressed", String(outpostUpgrades.teenyAutoEnabled));
+    toggle.setAttribute("aria-label", `${upgrade.name}: ${outpostUpgrades.teenyAutoEnabled ? "on" : "off"}`);
+  };
+  updateToggleLabel();
+  toggle.addEventListener("click", function(event) {
+    event.stopPropagation();
+    outpostUpgrades.teenyAutoEnabled = !outpostUpgrades.teenyAutoEnabled;
+    saveOutpostUpgrades();
+    updateToggleLabel();
+    if (outpostUpgrades.teenyAutoEnabled) {
+      startAutoTeenies();
+    } else {
+      stopAutoTeenies();
+    }
+  });
+  offer.appendChild(toggle);
+  gardenUpgradesContainer.appendChild(offer);
+}
+
+function renderOutpost() {
+  if (!outpostUpgradesContainer) {
+    return;
+  }
+  outpostUpgradesContainer.innerHTML = "";
+  if (!outpostUnlocked) {
+    updateIconsVisibility();
+    return;
+  }
+
+  addOutpostTrack("medalBonus", outpostUpgradesContainer);
+  if (outpostUpgrades.organizeAutomation) {
+    addOutpostOffer(
+      "Organize automation",
+      "owned",
+      null,
+      null,
+      "",
+      "",
+      "",
+      outpostUpgradesContainer
+    );
+  } else {
+    addOutpostOffer(
+      "Organize automation",
+      "",
+      { p: 50000, s: 50000 }, // replaced by key-to-outpost? no, organize price
+      function() { outpostUpgrades.organizeAutomation = true; showNotification(["Organize automation unlocked."]); },
+      "",
+      "",
+      `Buy (${formatOutpostCost({ p: 50000, s: 50000 })})`, // wrong key pricing placeholder
+      outpostUpgradesContainer
+    );
+  }
+  updateIconsVisibility();
+}
+
+function renderGarden() {
+  if (!gardenUpgradesContainer) {
+    return;
+  }
+  gardenUpgradesContainer.innerHTML = "";
+  if (!gardenUnlocked) {
+    updateIconsVisibility();
+    return;
+  }
+
+  updateBeginAgainButton();
+
+  addOutpostOneTime("keepProgress");
+  addOutpostOneTime("teenyClicks");
+  if (outpostUpgrades.teenyClicks) {
+    addOutpostTrack("afkCount");
+    addOutpostTrack("afkCoins");
+  }
+  if (isOutpostFeatureVisible("teenyAuto")) {
+    addTeenyAuto();
+  }
+  if (outpostUpgrades.teenyAuto) {
+    addOutpostTrack("afkShards");
+    addOutpostTrack("teenyShard");
+    addOutpostTrack("teenySpeed");
+    addOutpostTrack("teenyLuck");
+  }
+
+  if (outpostUpgrades.keyToOutpost) {
+    addOutpostOffer("key to the outpost", "owned", null, null);
+  } else if (areAllGardenUpgradesComplete()) {
+    addOutpostOffer(
+      "key to the outpost",
+      "",
+      { p: 50000, s: 50000 },
+      function() {
+        outpostUpgrades.keyToOutpost = true;
+        outpostUnlocked = true;
+        dinoUnlocked = [];
+        lifetimeMedals = 0;
+        localStorage.setItem("outpostUnlocked", "true");
+        localStorage.setItem("keyToOutpost", "true");
+        localStorage.setItem("dinoUnlocked", "[]");
+        localStorage.setItem("lifetimeMedals", "0");
+        localStorage.removeItem("dinosUnlocked");
+        updateCounterDisplays();
+        renderAchievements();
+        showNotification(["Key to the outpost unlocked.", "Outpost is open.", "Dinos unlocked.", "Medals reset to 0."]);
+        renderOutpost();
+        ensureDinoView();
+      },
+      "",
+      "Unlocks the Outpost and Dinosaurs, and resets your medals counter to 0."
+    );
+  }
+
+  updateOutpostAffordability();
+  updateIconsVisibility();
+}
+
 function getAutoClicksPerSecond(atCount = highestCount) {
   const milestonesReached = autoMilestones.filter(milestone =>
     atCount >= milestone.threshold || iconEffectMilestones.auto.includes(milestone.threshold)
@@ -2562,18 +3787,21 @@ function enableIconClicks() {
     icon.classList.add("icon-clickable");
     icon.addEventListener("click", function(event) {
       const iconId = icon.dataset.id;
-      const clickMultiplier = event.isTrusted ? getBitClickMultiplier() : 1;
-      if (event.isTrusted && iconId) {
+      const isManualClick = event.isTrusted;
+      const clickMultiplier = isManualClick ? getBitClickMultiplier() : 1;
+      const autoMultiplier = isManualClick ? 1 : getAutoCountMultiplier();
+      if (isManualClick && iconId) {
         gameStats.iconClickCounts[iconId] = getIconClickCount(iconId) + clickMultiplier;
         if (!gameStats.iconClicks.includes(iconId)) {
           gameStats.iconClicks.push(iconId);
         }
         saveStats();
       }
-      addToCount(getIconClickYield() * clickMultiplier);
+      addToCount(getIconClickYield() * clickMultiplier * autoMultiplier);
       icon.classList.remove("icon-clicked");
-      void icon.offsetWidth;
-      icon.classList.add("icon-clicked");
+      requestAnimationFrame(function() {
+        icon.classList.add("icon-clicked");
+      });
     });
   });
 }
@@ -2594,8 +3822,9 @@ function updateIncreaseButton() {
 }
 
 function getIncreaseAmount(atCount = highestCount) {
+  const ecsUnlocked = isChosenTeenyUnlocked("36");
   return runStartIncrease + clickMilestones.filter(threshold =>
-    atCount >= threshold || iconEffectMilestones.click.includes(threshold)
+    ecsUnlocked || atCount >= threshold || iconEffectMilestones.click.includes(threshold)
   ).length;
 }
 
@@ -2608,6 +3837,9 @@ function getCountMultiplier() {
 }
 
 function updateThemeOptions() {
+  if (unlockedThemeNames.length >= themes.length && themeOptions.childElementCount >= 2) {
+    return;
+  }
   let themesChanged = false;
   themes.forEach(function(theme) {
     if (!isThemeUnlocked(theme)) {
@@ -2673,6 +3905,7 @@ function applyTheme() {
   if (selectedTheme) {
     document.body.classList.add(`theme-${selectedTheme}`);
   }
+  document.body.classList.toggle("dark-theme", /dark/.test(selectedTheme || "") || ["citadel", "torrent", "origami"].includes(selectedTheme || ""));
 
   themeOptions.querySelectorAll(".theme-circle").forEach(function(button) {
     button.setAttribute("aria-pressed", String(button.dataset.theme === selectedTheme));
@@ -2815,7 +4048,10 @@ function handleSpecialIconClick(icon, event) {
   if (cooldownRemaining > 0) {
     return;
   }
-  const clickMultiplier = event && event.isTrusted ? getBitClickMultiplier() : 1;
+  const isManualClick = Boolean(event && event.isTrusted);
+  const clickMultiplier = isManualClick ? getBitClickMultiplier() : 1;
+  const autoCoinMultiplier = isManualClick ? 1 : getAutoCoinMultiplier();
+  const autoCountMultiplier = isManualClick ? 1 : getAutoCountMultiplier();
 
   if (icon.id === "medal-chest") {
     setSpecialIconCooldown(icon);
@@ -2823,7 +4059,7 @@ function handleSpecialIconClick(icon, event) {
     savePendingTeenyChests();
     renderTeenyChest();
   } else if (icon.id === "coin-factory") {
-    const coinsEarned = Math.round(getIconClickYield() * getCountMultiplier() * clickMultiplier);
+    const coinsEarned = Math.round(getIconClickYield() * getCountMultiplier() * clickMultiplier * autoCoinMultiplier);
     coins += coinsEarned;
     localStorage.setItem("coins", String(coins));
     updateEconomyUI();
@@ -2834,7 +4070,7 @@ function handleSpecialIconClick(icon, event) {
     const medalsEarned = (2 + Math.floor(Math.random() * 9)) * clickMultiplier;
     addLifetimeMedals(medalsEarned);
   } else if (icon.id === "spellbook") {
-    addToCount(getIconClickYield() * 10 * clickMultiplier);
+    addToCount(getIconClickYield() * 10 * clickMultiplier * autoCountMultiplier);
   }
 }
 
@@ -2963,7 +4199,9 @@ function getTeenyTooltip(teeny) {
   if (teeny.chosen) {
     return teeny.description;
   }
-  const backteenyInstruction = teeny.id === "35" ? "\nClick 5 times to begin again." : "";
+  const backteenyInstruction = teeny.id === "35" && !gardenUnlocked
+    ? "\nClick 5 times to begin again."
+    : "";
   if (teenyUnlocked.includes(teeny.id)) {
     const effect = describeTeenyEffect(teeny.effect);
     return [
@@ -3209,13 +4447,21 @@ function renderTeenies() {
       if (event.isTrusted && teenyUnlocked.includes(teeny.id)) {
         gameStats.teenyClickCounts[teeny.id] = (Number(gameStats.teenyClickCounts[teeny.id]) || 0) + getBitClickMultiplier();
         saveStats();
+        if (outpostUpgrades.teenyClicks) {
+          collectTeenySparks(teeny, false);
+        }
         updateTeenyProgress();
         if (teeny.id === "35") {
-          backteenyClickStreak += 1;
-          showNotification(["Click 5 times to begin again."]);
-          if (backteenyClickStreak >= 5) {
+          if (gardenUnlocked) {
             backteenyClickStreak = 0;
-            beginAgainDialog.showModal();
+            showNotification([backteenyOutpostMessage]);
+          } else {
+            backteenyClickStreak += 1;
+            showNotification(["Click 5 times to begin again."]);
+            if (backteenyClickStreak >= 5) {
+              backteenyClickStreak = 0;
+              openBeginAgainDialog(false);
+            }
           }
         } else {
           backteenyClickStreak = 0;
@@ -3275,34 +4521,171 @@ function ensureTeenyView() {
   renderTeenies();
   renderSpecialIcons();
   applyUnlockView();
+  if (gardenUnlocked) {
+    ensureDinoView();
+  }
+}
+
+function getDinoTooltip(dino) {
+  const unlocked = dinoUnlocked.includes(dino.id);
+  if (unlocked) {
+    return `Unlocked at ${formatNumber(dino.threshold)} medals.`;
+  }
+  return `Earn ${formatNumber(dino.threshold)} medals to unlock.\n(${formatNumber(getLifetimeMedals())}/${formatNumber(dino.threshold)})`;
+}
+
+function areDinosUnlocked() {
+  // Playtesting override in localStorage. If dinosUnlocked is "true", force dinos open;
+  // otherwise follow normal Outpost progression so natural unlocking still works.
+  if (localStorage.getItem("dinosUnlocked") === "true") {
+    return true;
+  }
+  // Normal unlock path: Dinos come with the separate Outpost.
+  return outpostUnlocked;
+}
+
+function setDinosUnlocked(enabled) {
+  if (enabled) {
+    localStorage.setItem("dinosUnlocked", "true");
+    ensureDinoView();
+  } else {
+    localStorage.removeItem("dinosUnlocked");
+    outpostUnlocked = false;
+    outpostUpgrades.keyToOutpost = false;
+    dinoUnlocked = [];
+    localStorage.setItem("outpostUnlocked", "false");
+    localStorage.setItem("dinoUnlocked", "[]");
+    saveOutpostUpgrades();
+    updateEconomyUI();
+    renderGarden();
+    renderOutpost();
+    renderDinos();
+    applyUnlockView();
+  }
+}
+window.areDinosUnlocked = areDinosUnlocked;
+window.setDinosUnlocked = setDinosUnlocked;
+
+function renderDinos() {
+  let grid = document.getElementById("dino-grid");
+  if (!grid) {
+    if (!areDinosUnlocked()) {
+      applyUnlockView();
+      return;
+    }
+    grid = document.createElement("div");
+    grid.id = "dino-grid";
+    unlocks.appendChild(grid);
+  }
+  const toggle = document.getElementById("unlock-toggle");
+  grid.innerHTML = "";
+  if (toggle) {
+    grid.appendChild(toggle);
+  }
+  if (!areDinosUnlocked()) {
+    applyUnlockView();
+    return;
+  }
+
+  dinoDefinitions.forEach(function(dino) {
+    const isUnlocked = dinoUnlocked.includes(dino.id);
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = `dino-tile${isUnlocked ? "" : " locked"}`;
+    tile.dataset.dinoId = dino.id;
+    tile.setAttribute("aria-label", isUnlocked ? dino.name : `Locked dino. Earn ${formatNumber(dino.threshold)} medals.`);
+
+    const image = document.createElement("img");
+    image.className = "icon";
+    image.src = isUnlocked ? dino.image : dinoLockedImage;
+    image.alt = isUnlocked ? dino.name : "Locked dino";
+    image.loading = "lazy";
+
+    const name = document.createElement("span");
+    name.className = "dino-name";
+    name.textContent = isUnlocked ? dino.name : "???";
+
+    const tooltip = document.createElement("span");
+    tooltip.className = "unlock-tooltip encode-sans-semi-expanded-regular";
+    tooltip.textContent = getDinoTooltip(dino);
+    tooltip.style.whiteSpace = "pre-line";
+
+    tile.append(image, name, tooltip);
+    tile.addEventListener("mousemove", function(event) {
+      const margin = 12;
+      const maxLeft = window.innerWidth - tooltip.offsetWidth - margin * 2;
+      const maxTop = window.innerHeight - tooltip.offsetHeight - margin * 2;
+      tooltip.style.left = `${Math.max(margin, Math.min(event.clientX, maxLeft))}px`;
+      tooltip.style.top = `${Math.max(margin, Math.min(event.clientY, maxTop))}px`;
+    });
+    tile.addEventListener("click", function() {
+      image.classList.remove("icon-clicked");
+      void image.offsetWidth;
+      image.classList.add("icon-clicked");
+    });
+    grid.appendChild(tile);
+  });
+  applyUnlockView();
+}
+
+function ensureDinoView() {
+  if (!areDinosUnlocked()) {
+    return;
+  }
+  let grid = document.getElementById("dino-grid");
+  if (!grid) {
+    grid = document.createElement("div");
+    grid.id = "dino-grid";
+    unlocks.appendChild(grid);
+  }
+  renderDinos();
 }
 
 function toggleUnlockView() {
   const image = document.getElementById("unlock-toggle-image");
+  const views = areDinosUnlocked() ? ["icons", "teenies", "dinos"] : ["icons", "teenies"];
+  const currentIndex = views.indexOf(unlockView);
+  unlockView = views[(currentIndex + 1) % views.length];
+  localStorage.setItem("unlockView", unlockView);
+  applyUnlockView();
+  if (unlockView === "dinos" && areDinosUnlocked()) {
+    renderDinos();
+  }
   if (image) {
     image.classList.remove("icon-clicked");
     void image.offsetWidth;
     image.classList.add("icon-clicked");
   }
-  unlockView = unlockView === "teenies" ? "icons" : "teenies";
-  localStorage.setItem("unlockView", unlockView);
-  applyUnlockView();
 }
 
 function applyUnlockView() {
+  if (!areDinosUnlocked() && unlockView === "dinos") {
+    unlockView = "icons";
+    localStorage.setItem("unlockView", unlockView);
+  }
   const teeniesView = unlockView === "teenies";
+  const dinosView = unlockView === "dinos" && areDinosUnlocked();
   document.body.classList.toggle("teenies-view", teeniesView);
+  document.body.classList.toggle("dinos-view", dinosView);
 
   const toggle = document.getElementById("unlock-toggle");
   if (!toggle) {
     return;
   }
-  toggle.setAttribute("aria-pressed", String(teeniesView));
-  toggle.setAttribute("aria-label", teeniesView ? "Show icons" : "Show Teenies");
+  const views = areDinosUnlocked() ? ["icons", "teenies", "dinos"] : ["icons", "teenies"];
+  const currentIndex = Math.max(0, views.indexOf(unlockView));
+  const nextView = views[(currentIndex + 1) % views.length];
+  const nextLabel = nextView === "icons" ? "icons" : nextView === "teenies" ? "Teenies" : "Dinosaurs";
+  toggle.setAttribute("aria-pressed", String(teeniesView || dinosView));
+  toggle.setAttribute("aria-label", `Show ${nextLabel}`);
 
-  const grid = document.getElementById("teeny-grid");
-  if (teeniesView && grid) {
-    grid.prepend(toggle);
+  const activeGrid = teeniesView
+    ? document.getElementById("teeny-grid")
+    : dinosView
+      ? document.getElementById("dino-grid")
+      : null;
+  if (activeGrid) {
+    activeGrid.prepend(toggle);
   } else {
     unlocks.prepend(toggle);
     const specialIcons = document.getElementById("special-icons");
@@ -3313,22 +4696,33 @@ function applyUnlockView() {
 
   const image = document.getElementById("unlock-toggle-image");
   if (image) {
-    image.src = teeniesView ? "assets/doughnut-svgrepo-com.svg" : "assets/teenies/teeny1-Tiny.svg";
+    image.classList.remove("icon-clicked");
+    image.src = nextView === "dinos"
+      ? dinoLockedImage
+      : nextView === "teenies"
+        ? "assets/teenies/teeny1-Tiny.svg"
+        : "assets/doughnut-svgrepo-com.svg";
   }
 }
 
 function reset() {
-  if (hasPrestiged || beginAgainCount > 0) {
-    const earnedCoins = getPrestigeCoins();
-    prestigeChoiceButton.textContent = beginAgainCount > 0
-      ? `Reset count (+${earnedCoins}c)`
-      : `Prestige for ${earnedCoins}c`;
-    updateAutoPrestigeButton();
-    resetDialog.showModal();
+  const earnedCoins = getPrestigeCoins();
+  // Once prestige can earn a coin, Reset unlocks the prestige/reset dialog.
+  const canPrestige = hasPrestiged || beginAgainCount > 0 || earnedCoins > 0;
+
+  // At the very start (no prestige coin available), Reset is a true full reset with no popup.
+  if (!canPrestige) {
+    resetEntireGame();
     return;
   }
 
-  prestigeReset();
+  // Once prestige is available, keep the prestige/reset dialog.
+
+  prestigeChoiceButton.textContent = beginAgainCount > 0
+    ? `Reset count (+${earnedCoins}c)`
+    : `Prestige for ${earnedCoins}c`;
+  updateAutoPrestigeButton();
+  resetDialog.showModal();
 }
 
 function prestigeReset() {
@@ -3339,8 +4733,21 @@ function prestigeReset() {
   count = upgrades.startAt;
   runStartCount = count;
   runStartIncrease = upgrades.startIncrease;
-  if (!upgrades.keepIcons && beginAgainCount === 0) {
+  const keepEverything = upgrades.keepIcons || isChosenTeenyUnlocked("36") || isChosenTeenyUnlocked(wildOneTeenyId) || beginAgainCount > 0;
+  if (!upgrades.keepIcons && beginAgainCount === 0 && !isChosenTeenyUnlocked("36")) {
     unlocked = Object.keys(unlockDetails).filter(id => Number(id) <= count);
+  }
+  if (!keepEverything) {
+    // Reset icon effects: click power, auto power, and auto eligibility are re-earned by unlocking icons again.
+    highestCount = count;
+    iconEffectMilestones = { click: [], auto: [] };
+    localStorage.setItem("iconEffectMilestones", JSON.stringify(iconEffectMilestones));
+    localStorage.setItem("highestCount", String(highestCount));
+    autoUnlocked = false;
+    autoEnabled = false;
+    localStorage.setItem("autoUnlocked", "false");
+    localStorage.setItem("autoEnabled", "false");
+    stopAutoClicking();
   }
   localStorage.setItem("coins", coins);
   localStorage.setItem("shards", shards);
@@ -3362,7 +4769,7 @@ function prestigeReset() {
   }
   document.body.classList.remove(...themes.map(theme => `theme-${theme.name}`));
 
-  autoUnlocked = beginAgainCount > 0 || highestCount >= 10000;
+  autoUnlocked = beginAgainCount > 0 || highestCount >= 10000 || localStorage.getItem("autoUnlocked") === "true" || localStorage.getItem("autoEnabled") === "true";
   autoEnabled = autoUnlocked && localStorage.getItem("autoEnabled") !== "false";
   if (!autoEnabled) {
     stopAutoClicking();
@@ -3414,7 +4821,92 @@ function autoPrestige() {
   return { coins: earnedCoins };
 }
 
+function openBeginAgainDialog(fromOutpost) {
+  const message = document.getElementById("begin-again-dialog-message");
+  if (message) {
+    message.textContent = fromOutpost
+      ? `Begin again for +${formatNumber(getNewBeginningMedalReward())} medals?`
+      : "Are you sure you want to begin again?";
+  }
+  beginAgainDialog.showModal();
+}
+
+function beginAgainFromOutpost() {
+  const reward = getNewBeginningMedalReward();
+  const keepsProgress = outpostUpgrades.keepProgress;
+  beginAgainCount += 1;
+
+  if (keepsProgress) {
+    beginAgainRunHighestCount = Math.max(beginAgainRunHighestCount, count, highestCount);
+    runStartCount = count;
+  } else {
+    count = 0;
+    highestCount = 0;
+    coins = 0;
+    shards = 0;
+    runStartCount = 0;
+    beginAgainRunHighestCount = 0;
+  }
+
+  gameStats.clicks = 0;
+  gameStats.iconClicks = [];
+  gameStats.iconClickCounts = {};
+  gameStats.teenyClickCounts = {};
+  gameStats.shopPurchases = 0;
+  gameStats.bazaarPurchases = 0;
+  gameStats.maxIconsFound = Object.keys(unlockDetails).length;
+  gameStats.maxThemes = baseThemes.length;
+  gameStats.medalClicks = [0, 0, 0];
+
+  if (isChosenTeenyUnlocked(zibzobTeenyId)) {
+    unlockedAchievements = achievementDefinitions.map(achievement => achievement.id);
+    allAchievementsUnlocked = true;
+  }
+
+  lifetimeMedals = getLifetimeMedals() + reward;
+  pendingTeenyChests = [];
+
+  localStorage.setItem("count", String(count));
+  localStorage.setItem("highestCount", String(highestCount));
+  localStorage.setItem("coins", String(coins));
+  localStorage.setItem("shards", String(shards));
+  localStorage.setItem("runStartCount", String(runStartCount));
+  localStorage.setItem("beginAgainCount", String(beginAgainCount));
+  localStorage.setItem("beginAgainRunHighestCount", String(beginAgainRunHighestCount));
+  localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
+  localStorage.setItem("gameStats", JSON.stringify(gameStats));
+  localStorage.setItem("achievements", JSON.stringify(unlockedAchievements));
+  localStorage.setItem("allAchievementsUnlocked", String(allAchievementsUnlocked));
+  localStorage.setItem("pendingTeenyChests", "[]");
+
+  updateEconomyUI();
+  updateIncreaseButton();
+  updateAutoButton();
+  updateAutoPrestigeButton();
+  updateThemeOptions();
+  buildMedals();
+  renderShop();
+  renderBazaar();
+  renderGarden();
+  renderTeenyChest();
+  checkSpecialUnlocks();
+  updateTeenyProgress();
+  if (autoEnabled) {
+    startAutoClicking();
+  }
+  if (outpostUpgrades.teenyAuto) {
+    startAutoTeenies();
+  }
+  syncDinoUnlocks();
+  renderDinos();
+}
+
 function beginAgainReset() {
+  if (gardenUnlocked) {
+    beginAgainFromOutpost();
+    return;
+  }
+
   // Fast path: when all chosen teenies are owned, only medals change.
   // Skip the heavy computation and page reload to avoid lag.
   if (beginAgainCount >= 7) {
@@ -3465,8 +4957,7 @@ function beginAgainReset() {
     localStorage.setItem("gameStats", JSON.stringify(gameStats));
     localStorage.setItem("allAchievementsUnlocked", "false");
     localStorage.setItem("pendingTeenyChests", "[]");
-    localStorage.setItem("unlockView", "teenies");
-    localStorage.setItem("autoEnabled", previousAutoEnabled ? "true" : "false");
+        localStorage.setItem("autoEnabled", previousAutoEnabled ? "true" : "false");
     localStorage.removeItem("unlockedThemeNames");
     unlockedThemeNames = [];
 
@@ -3513,7 +5004,6 @@ function beginAgainReset() {
 
     // Show notification
     if (zibzobActive) {
-      showNotification([`New beginning: +${getMaxMedals()} medals.`]);
     } else {
       showNotification(["New beginning."]);
     }
@@ -3604,8 +5094,7 @@ function beginAgainReset() {
   localStorage.setItem("specialIconsUnlocked", JSON.stringify(specialIconsToKeep));
   localStorage.setItem("teenyPageUnlocked", "true");
   localStorage.setItem("teenyUnlocked", JSON.stringify(teeniesToKeep));
-  localStorage.setItem("unlockView", "teenies");
-  localStorage.setItem("wildOnePendingShop", String(wildOneActive));
+    localStorage.setItem("wildOnePendingShop", String(wildOneActive));
   localStorage.setItem("wildOnePendingBazaar", String(wildOneActive));
   if (featureActive) {
     localStorage.setItem("teeniesUnlocked", "true");
@@ -3670,7 +5159,253 @@ function resetEntireGame() {
     "iconEffectMilestones",
     "wildOnePendingShop",
     "wildOnePendingBazaar",
-    "playtestFlag"
+    "gardenUnlocked",
+    "outpostUnlocked",
+    "outpostUnlockedAnnounced",
+    "outpostUpgrades",
+    "dinoUnlocked",
+    "dinosUnlocked",
+    "playtestFlag",
+    "sparks",
+    "hiddenCounters",
+    "hiddenButtons",
+    "mainToggleUnlocked",
+    "themesCollapsed",
+    "mainCollapsed",
+    "buttonStyle",
+    "counterDisplayModes",
+    "unlockedThemeNames",
+    "unlockedThemeNames",
+    "upgrades",
+    "shopUpgrades",
+    "bazaarUpgrades",
+    "prestigeUpgrades"
   ].forEach(key => localStorage.removeItem(key));
   location.reload();
 }
+
+(function initDevTools() {
+  const SNAPSHOT_KEY = "__dev_snapshots";
+  const STAGE_NAMES = [
+    "start",
+    "shop",
+    "bazaar",
+    "teenies",
+    "chosen",
+    "garden",
+    "pre-outpost",
+    "outpost",
+    "endgame"
+  ];
+
+  function getSnapshots() {
+    try {
+      return JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || "{}") || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function clearGameStorage() {
+    Object.keys(localStorage).forEach(key => {
+      if (key !== SNAPSHOT_KEY) {
+        localStorage.removeItem(key);
+      }
+    });
+  }
+
+  function writeStorage(entries) {
+    Object.entries(entries).forEach(([key, value]) => {
+      if (value === null || value === undefined) {
+        localStorage.removeItem(key);
+      } else if (typeof value === "string") {
+        localStorage.setItem(key, value);
+      } else {
+        localStorage.setItem(key, JSON.stringify(value));
+      }
+    });
+  }
+
+
+  window.dev = {
+    stages: () => [...STAGE_NAMES],
+    stage(name, overrides = {}) {
+      if (!STAGE_NAMES.includes(name)) {
+        console.warn(`Unknown stage "${name}". Available: ${STAGE_NAMES.join(", ")}`);
+        return false;
+      }
+      clearGameStorage();
+      const iconIds = Object.keys(unlockDetails);
+      const baseTeenyIds = teenyDefinitions.filter(t => !t.chosen).map(t => t.id);
+      const allTeenyIds = teenyDefinitions.map(t => t.id);
+      const allDinoIds = dinoDefinitions.map(d => d.id);
+      const allAchievements = achievementDefinitions.map(a => a.id);
+      const allSpecialIcons = getSpecialIconDefinitions().map(icon => icon.id);
+      const allSpecialThemes = getSpecialIconDefinitions().map(icon => icon.themeName).filter(Boolean);
+      const shopMaxUpgrades = {
+        startAt: advancedUpgradeCaps.startAt,
+        startIncrease: advancedUpgradeCaps.startIncrease,
+        startAutoCps: advancedUpgradeCaps.startAutoCps,
+        doubleChance: advancedUpgradeCaps.doubleChance,
+        iconBonus: advancedUpgradeCaps.iconBonus,
+        improvedGraphics: true,
+        keepIcons: true,
+        countBoost: advancedUpgradeCaps.countBoost,
+        coinBoost: advancedUpgradeCaps.coinBoost
+      };
+      const allMaxUpgrades = Object.assign({}, shopMaxUpgrades, {
+        iconMultiplier: advancedUpgradeCaps.iconMultiplier,
+        clickMultiplier: advancedUpgradeCaps.clickMultiplier,
+        coinMultiplier: advancedUpgradeCaps.coinMultiplier,
+        shardBonus: advancedUpgradeCaps.shardBonus
+      });
+      const fullStats = {
+        clicks: 250000,
+        iconClicks: iconIds,
+        iconClickCounts: Object.fromEntries(iconIds.map(id => [id, 10000])),
+        teenyClickCounts: Object.fromEntries(allTeenyIds.map(id => [id, 10000])),
+        shopPurchases: 10,
+        bazaarPurchases: 10,
+        maxIconsFound: iconIds.length,
+        maxThemes: baseThemes.length,
+        medalClicks: [50000, 50000, 50000]
+      };
+      const endgameBase = {
+        count: "10000000",
+        highestCount: "10000000",
+        runStartCount: "10000000",
+        coins: "100000000",
+        shards: "1000000",
+        shopUnlocked: "true",
+        hasPrestiged: "true",
+        bazaarUnlocked: "true",
+        magicUnlocked: "true",
+        magicKeys: "3",
+        magicKeyShopBought: "true",
+        magicKeyBazaarBought: "true",
+        teeniesUnlocked: "true",
+        teenyPageUnlocked: "true",
+        beginAgainCount: "7",
+        beginAgainRunHighestCount: "100000000",
+        achievements: allAchievements,
+        allAchievementsUnlocked: "true",
+        iconClicksUnlocked: "true",
+        autoEnabled: "false",
+        autoShardExchangeEnabled: "false",
+        selectedTheme: "ice-dark",
+        prestigeUpgrades: allMaxUpgrades,
+        specialIconsUnlocked: allSpecialIcons,
+        specialThemeUnlocks: allSpecialThemes,
+        gameStats: fullStats,
+        unlocked: iconIds
+      };
+      const stageMap = {
+        start: {},
+        shop: { count: "1000", highestCount: "1000", coins: "100", shopUnlocked: "true", hasPrestiged: "true", unlocked: iconIds.slice(0, 10) },
+        bazaar: { count: "50000", highestCount: "50000", coins: "10000", shards: "500", shopUnlocked: "true", hasPrestiged: "true", bazaarUnlocked: "true", iconClicksUnlocked: "true", magicKeyShopBought: "true", prestigeUpgrades: shopMaxUpgrades, unlocked: iconIds.slice(0, 30) },
+        teenies: { count: "500000", highestCount: "500000", coins: "100000", shards: "5000", shopUnlocked: "true", hasPrestiged: "true", bazaarUnlocked: "true", magicUnlocked: "true", magicKeyShopBought: "true", magicKeyBazaarBought: "true", iconClicksUnlocked: "true", teeniesUnlocked: "true", teenyPageUnlocked: "true", beginAgainCount: "1", teenyUnlocked: baseTeenyIds.slice(0, 10), prestigeUpgrades: allMaxUpgrades, unlocked: iconIds },
+        chosen: Object.assign({}, endgameBase, { teenyUnlocked: baseTeenyIds, lifetimeMedals: String(getMaxMedals() * 2) }),
+        garden: Object.assign({}, endgameBase, { sparks: "5000", teenyUnlocked: allTeenyIds, lifetimeMedals: "100000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true" }),
+        "pre-outpost": Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: false } }),
+        outpost: Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: true } }),
+        endgame: Object.assign({}, endgameBase, { sparks: "1000000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, lifetimeMedals: "2000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { medalBonus: 5, keyToOutpost: true, keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, afkCount: 3, afkCoins: 3, afkShards: 3, medalExchange: true, medalExchangeAutoBought: true, medalExchangeAuto: false, organizeAutomation: true } })
+      };
+      writeStorage(Object.assign({
+        playtestFlag: String(PLAYTESTING),
+        count: "0",
+        highestCount: "0"
+      }, stageMap[name], overrides));
+      sessionStorage.setItem("__dev_skip_playtest_seed", "1");
+      location.reload();
+      return true;
+    },
+    save(name = "quick") {
+      const snapshots = getSnapshots();
+      const data = {};
+      Object.keys(localStorage).forEach(key => {
+        if (key !== SNAPSHOT_KEY) {
+          data[key] = localStorage.getItem(key);
+        }
+      });
+      snapshots[name] = data;
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshots));
+      return name;
+    },
+    load(name = "quick") {
+      const snapshots = getSnapshots();
+      if (!snapshots[name]) {
+        console.warn(`No snapshot named "${name}". Saved: ${Object.keys(snapshots).join(", ") || "(none)"}`);
+        return false;
+      }
+      clearGameStorage();
+      writeStorage(snapshots[name]);
+      sessionStorage.setItem("__dev_skip_playtest_seed", "1");
+      location.reload();
+      return true;
+    },
+    snapshots: () => Object.keys(getSnapshots()),
+    removeSnapshot(name) {
+      const snapshots = getSnapshots();
+      delete snapshots[name];
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshots));
+    },
+    set(values = {}) {
+      if (values.count !== undefined) {
+        count = Math.max(0, Number(values.count) || 0);
+        highestCount = Math.max(highestCount, count);
+        localStorage.setItem("count", String(count));
+        localStorage.setItem("highestCount", String(highestCount));
+      }
+      if (values.coins !== undefined) {
+        coins = Math.max(0, Number(values.coins) || 0);
+        localStorage.setItem("coins", String(coins));
+      }
+      if (values.shards !== undefined) {
+        shards = Math.max(0, Number(values.shards) || 0);
+        localStorage.setItem("shards", String(shards));
+      }
+      if (values.sparks !== undefined) {
+        sparks = Math.max(0, Number(values.sparks) || 0);
+        localStorage.setItem("sparks", String(sparks));
+      }
+      if (values.medals !== undefined) {
+        lifetimeMedals = Math.max(0, Number(values.medals) || 0);
+        localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
+      }
+      if (values.gardenUnlocked !== undefined) {
+        gardenUnlocked = Boolean(values.gardenUnlocked);
+        localStorage.setItem("gardenUnlocked", String(gardenUnlocked));
+      }
+      if (values.outpostUnlocked !== undefined) {
+        outpostUnlocked = Boolean(values.outpostUnlocked);
+        localStorage.setItem("outpostUnlocked", String(outpostUnlocked));
+      }
+      if (values.keyToOutpost !== undefined) {
+        outpostUpgrades.keyToOutpost = Boolean(values.keyToOutpost);
+        saveOutpostUpgrades();
+      }
+      if (values.dinosUnlocked !== undefined) {
+        if (values.dinosUnlocked === null) {
+          localStorage.removeItem("dinosUnlocked");
+        } else {
+          localStorage.setItem("dinosUnlocked", values.dinosUnlocked ? "true" : "false");
+        }
+      }
+      updateEconomyUI();
+      renderGarden();
+      renderOutpost();
+      renderDinos();
+      applyUnlockView();
+    },
+    help() {
+      console.log([
+        "dev.stages()            -> list available stages",
+        "dev.stage(name)         -> jump to stage & reload (start, shop, bazaar, teenies, chosen, garden, pre-outpost, outpost, endgame)",
+        "dev.save(name)          -> snapshot current save (default 'quick')",
+        "dev.load(name)          -> restore snapshot & reload",
+        "dev.snapshots()         -> list saved snapshots",
+        "dev.set({...})          -> live-edit count, coins, shards, sparks, medals, gardenUnlocked, outpostUnlocked, keyToOutpost, dinosUnlocked"
+      ].join("\n"));
+    }
+  };
+})();

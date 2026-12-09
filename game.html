@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=dinos-toggle-1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Encode+Sans+Semi+Expanded:wght@100;200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -12,15 +12,35 @@
 <body>
     <div id="medals" class="medals"></div>
     <div class="game-area">
-        <div id="theme-options"></div>
-        <div class="content encode-sans-semi-expanded-regular">
-            <p>Count: <span id="counter" class="counter-value">0</span><span id="coin-display" hidden> | Coins: <span id="coin-counter" class="counter-value">0</span></span><span id="shard-display" hidden> | Shards: <span id="shard-counter" class="counter-value">0</span></span><span id="medal-display" hidden> | Medals: <span id="medal-counter" class="counter-value">0</span></span></p>
-            <button class="start-button encode-sans-semi-expanded-regular">Increase</button>
-            <button id="auto-button" class="auto-button encode-sans-semi-expanded-regular" type="button" aria-pressed="false" hidden></button>
-            <button id="shop-button" class="shop-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Shop</button>
-            <button id="bazaar-button" class="bazaar-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Bazaar</button>
-            <button id="achievements-button" class="achievements-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Achievements</button>
-            <button id="reset-button" class="reset-button encode-sans-semi-expanded-regular" type="button">Reset</button>
+        <div class="themes-row">
+            <div id="theme-options"><button id="themes-toggle" class="round-toggle encode-sans-semi-expanded-regular" type="button" aria-expanded="true" aria-label="Hide themes" hidden><span class="round-toggle-arrow" aria-hidden="true">▾</span></button></div>
+        </div>
+        <button id="main-toggle" class="round-toggle encode-sans-semi-expanded-regular" type="button" aria-expanded="true" aria-label="Collapse main panel" hidden><span class="round-toggle-arrow" aria-hidden="true">▾</span></button>
+        <div class="content encode-sans-semi-expanded-regular" id="main-content">
+            <div class="counters-row">
+                <button id="counters-toggle" class="round-toggle round-toggle-settings encode-sans-semi-expanded-regular" type="button" aria-expanded="false" aria-label="Settings" hidden><span class="round-toggle-arrow" aria-hidden="true">⚙</span></button>
+                <div class="counters" id="counters">
+                    <span class="counter" id="counter-count"><span class="counter-label">Count</span><span id="counter" class="counter-value">0</span></span>
+                    <span class="counter" id="coin-display" hidden><span class="counter-label">Coins</span><span id="coin-counter" class="counter-value">0</span></span>
+                    <span class="counter" id="shard-display" hidden><span class="counter-label">Shards</span><span id="shard-counter" class="counter-value">0</span></span>
+                    <span class="counter" id="spark-display" hidden><span class="counter-label">Sparks</span><span id="spark-counter" class="counter-value">0</span></span>
+                    <span class="counter" id="medal-display" hidden><span class="counter-label">Medals</span><span id="medal-counter" class="counter-value">0</span></span>
+                </div>
+                <div class="counters-dropdown" id="counters-dropdown" hidden></div>
+            </div>
+            <div class="actions actions-play">
+                <button class="start-button encode-sans-semi-expanded-regular">Increase</button>
+                <button id="auto-button" class="auto-button encode-sans-semi-expanded-regular" type="button" aria-pressed="false" hidden></button>
+                <button id="begin-again-button" class="start-button begin-again-button encode-sans-semi-expanded-regular" type="button" hidden>Begin again +0</button>
+                <button id="reset-button" class="reset-button encode-sans-semi-expanded-regular" type="button">Reset</button>
+            </div>
+            <div class="actions actions-menu">
+                <button id="shop-button" class="shop-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Shop</button>
+                <button id="bazaar-button" class="bazaar-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Bazaar</button>
+                <button id="achievements-button" class="achievements-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Achievements</button>
+                <button id="garden-button" class="garden-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Garden</button>
+            <button id="outpost-button" class="outpost-button encode-sans-semi-expanded-regular" type="button" aria-expanded="false" hidden>Outpost</button>
+            </div>
         </div>
         <div id="shop-panels">
             <div id="shop-panel" class="shop-panel encode-sans-semi-expanded-regular" hidden>
@@ -32,6 +52,12 @@
             <div id="achievements-panel" class="achievements-panel encode-sans-semi-expanded-regular" hidden>
                 <p class="achievements-medals">Medals: <span id="achievements-medal-counter">0</span></p>
                 <div id="achievements-list"></div>
+            </div>
+            <div id="garden-panel" class="garden-panel encode-sans-semi-expanded-regular" hidden>
+                <div id="garden-upgrades"></div>
+            </div>
+            <div id="outpost-panel" class="outpost-panel encode-sans-semi-expanded-regular" hidden>
+                <div id="outpost-upgrades"></div>
             </div>
         </div>
     </div>
@@ -57,10 +83,10 @@
         <button id="cancel-reset-choice" type="button">Nevermind</button>
     </dialog>
     <dialog id="begin-again-dialog" class="reset-dialog encode-sans-semi-expanded-regular">
-        <p>Are you sure you want to begin again?</p>
+        <p id="begin-again-dialog-message">Are you sure you want to begin again?</p>
         <button id="begin-again-choice" type="button">Yes</button>
         <button id="cancel-begin-again-choice" type="button">Nevermind</button>
     </dialog>
-    <script src="game.js"></script>
+    <script src="game.js?v=dinos-toggle-10"></script>
 </body>
 </html>

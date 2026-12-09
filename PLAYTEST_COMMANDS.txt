@@ -1,0 +1,93 @@
+ClickIt — Playtest & Console Commands Guide
+=========================================
+
+All commands below are invisible in the game UI and run from your browser's
+DevTools Console (Cmd+Option+J on Mac / Ctrl+Shift+J on Windows).
+
+
+1. JUMPING BETWEEN PROGRESSION STAGES
+-------------------------------------
+  dev.stages()
+    Lists all available stage names.
+
+  dev.stage(name)
+    Replaces the current save with a clean preset for that stage and reloads.
+    Available stages:
+      - "start"        Fresh save (count 0, no shop/prestige).
+      - "shop"         First prestige unlocked (Shop open, 100 coins).
+      - "bazaar"       Bazaar unlocked (Shop maxed, 500 shards).
+      - "teenies"      Teenies unlocked (beginAgainCount = 1, 10 base teenies).
+      - "chosen"       Chosen Teenies stage (beginAgainCount = 7, ready for Watcher/Garden).
+      - "garden"       Garden unlocked (Outpost & Dinos locked, 5k sparks).
+      - "pre-outpost"  Garden maxed + 100k sparks/shards, ready to click "key to the outpost".
+      - "outpost"      Outpost unlocked + all Dinos group-unlocked.
+      - "endgame"      Everything unlocked and maxed (Outpost, Dinos, Organize automation).
+
+    Example:
+      dev.stage("pre-outpost")   // Test buying "key to the outpost" & resetting medals to 0
+      dev.stage("outpost")       // Jump straight to Outpost with all Dinos unlocked
+      dev.stage("start")         // Go all the way back to a fresh game
+
+
+2. SAVE SNAPSHOTS (REPLAY AN UNLOCK REPEATEDLY)
+-----------------------------------------------
+  dev.save(name)
+    Saves a snapshot of your current progress (defaults to "quick").
+    Snapshots survive dev.stage() and normal resets.
+
+  dev.load(name)
+    Restores a saved snapshot and reloads the page.
+
+  dev.snapshots()
+    Lists all saved snapshot names.
+
+  dev.removeSnapshot(name)
+    Deletes a saved snapshot.
+
+    Example:
+      dev.save("before-outpost")
+      // ...test buying upgrades or unlocking dinos...
+      dev.load("before-outpost")
+
+
+3. LIVE TWEAKS (NO RELOAD REQUIRED)
+-----------------------------------
+  dev.set({ ... })
+    Updates currencies or unlock flags live and refreshes the UI.
+    Supported fields:
+      count, coins, shards, sparks, medals,
+      gardenUnlocked, outpostUnlocked, keyToOutpost, dinosUnlocked
+
+    Examples:
+      dev.set({ sparks: 50000, shards: 50000 })
+      dev.set({ medals: 25000 })
+      dev.set({ outpostUnlocked: false, keyToOutpost: false })
+
+
+4. DINOS LIST PLAYTEST OVERRIDE
+-------------------------------
+  areDinosUnlocked()
+    Returns whether the Dinos view is currently unlocked.
+
+  setDinosUnlocked(true)
+    Force-unlocks the Dinos view immediately (sets localStorage.dinosUnlocked = "true").
+
+  setDinosUnlocked(false)
+    Clears the override and locks Outpost + Dinos (sets outpostUnlocked = false,
+    keyToOutpost = false, dinoUnlocked = []) so you can unlock them naturally again.
+
+
+5. CODE-LEVEL PLAYTEST FLAGS (top of game.js)
+---------------------------------------------
+  PLAYTESTING = true | false
+    When true, a brand-new save (with no saved progress) seeds an endgame test state.
+    When false, new saves start normally from 0.
+
+  PLAYTESTING_LIFETIME_MEDALS = null | <number>
+    Set to a number in game.js to override lifetimeMedals on load while PLAYTESTING is true.
+
+
+6. QUICK HELP
+-------------
+  dev.help()
+    Prints a short summary of dev.* commands in the console.
