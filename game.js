@@ -1192,25 +1192,40 @@ const outpostUpgradeTracks = {
       { value: 50, cost: { m: 300 } },
       { value: 100, cost: { m: 800 } },
       { value: 200, cost: { m: 2000 } },
-      { value: 400, cost: { m: 5000 } }
+      { value: 400, cost: { m: 5000 } },
+      { value: 750, cost: { m: 10000 } },
+      { value: 1250, cost: { m: 18000 } },
+      { value: 2000, cost: { m: 30000 } },
+      { value: 3500, cost: { m: 50000 } },
+      { value: 5000, cost: { m: 80000 } },
+      { value: 7500, cost: { m: 125000 } },
+      { value: 10000, cost: { m: 180000 } },
+      { value: 15000, cost: { m: 250000 } },
+      { value: 20000, cost: { m: 350000 } },
+      { value: 30000, cost: { m: 500000 } },
+      { value: 40000, cost: { m: 700000 } },
+      { value: 50000, cost: { m: 950000 } },
+      { value: 65000, cost: { m: 1250000 } },
+      { value: 80000, cost: { m: 1600000 } },
+      { value: 100000, cost: { m: 2000000 } }
     ]
   },
   afkCount: {
     name: "Auto count boost",
     formatValue: value => `+${value}% auto count`,
     levels: [
-      { value: 25, cost: { m: 30000 } },
-      { value: 50, cost: { m: 100000 } },
-      { value: 100, cost: { m: 300000 } }
+      { value: 25, cost: { m: 5000 } },
+      { value: 50, cost: { m: 10000 } },
+      { value: 100, cost: { m: 25000 } }
     ]
   },
   afkCoins: {
     name: "Auto coin boost",
     formatValue: value => `+${value}% auto coins`,
     levels: [
-      { value: 50, cost: { m: 30000 } },
-      { value: 100, cost: { m: 100000 } },
-      { value: 200, cost: { m: 300000 } }
+      { value: 50, cost: { m: 5000 } },
+      { value: 100, cost: { m: 10000 } },
+      { value: 200, cost: { m: 25000 } }
     ]
   },
   afkShards: {
@@ -1259,15 +1274,15 @@ const outpostUpgradeTracks = {
 
 const outpostOneTimeUpgrades = {
   keepProgress: {
-    name: "keep progress (count, coins, shards)",
+    name: "Keep progress (count, coins, shards)",
     cost: { c: 20000, s: 5000 }
   },
   teenyClicks: {
-    name: "teeny clicks earn sparks",
+    name: "Teeny clicks earn sparks",
     cost: { m: 100000 }
   },
   teenyAuto: {
-    name: "teeny clicks automation",
+    name: "Teeny clicks automation",
     cost: { p: 50 }
   }
 };
@@ -1839,6 +1854,12 @@ function applyHiddenButtons() {
       el.classList.toggle("menu-button-hidden", hidden.includes(key));
     }
   });
+  if (themeOptions) {
+    themeOptions.classList.toggle("menu-button-hidden", hidden.includes("themes"));
+  }
+  if (medalsContainer) {
+    medalsContainer.classList.toggle("menu-button-hidden", hidden.includes("topMedals"));
+  }
   const hideAutomations = hidden.includes("automations");
   const automationRow = document.getElementById("actions-automation");
   if (automationRow) {
@@ -1887,7 +1908,15 @@ function getCounterElementForKey(key) {
 }
 function applyHiddenCounters() {
   const hidden = getHiddenCounters();
-  outpostCounterKeys.forEach(function(key) {
+  const visibleCounters = outpostCounterKeys.filter(function(key) {
+    if (key === "count") return true;
+    if (key === "coins") return shopUnlocked || coins > 0;
+    if (key === "shards") return bazaarUnlocked || shards > 0;
+    if (key === "sparks") return outpostUpgrades.teenyClicks || sparks > 0;
+    if (key === "medals") return isChosenTeenyUnlocked(watcherTeenyId) || gardenUnlocked;
+    return false;
+  });
+  visibleCounters.forEach(function(key) {
     const el = getCounterElementForKey(key);
     if (el) {
       el.classList.toggle("counter-hidden", hidden.includes(key));
@@ -1907,6 +1936,10 @@ function renderCountersDropdown() {
   const hidden = getHiddenCounters();
   const labels = { count: "Count", coins: "Coins", shards: "Shards", sparks: "Sparks", medals: "Medals" };
   dropdown.innerHTML = "";
+  const title = document.createElement("p");
+  title.className = "counters-dropdown-title";
+  title.textContent = "Settings";
+  dropdown.appendChild(title);
   const hiddenButtons = getHiddenButtons();
   const addRow = function(key, label, pressed, onClick) {
     const row = document.createElement("button");
@@ -1927,7 +1960,15 @@ function renderCountersDropdown() {
     });
     dropdown.appendChild(row);
   };
-  outpostCounterKeys.forEach(function(key) {
+  const visibleCounters = outpostCounterKeys.filter(function(key) {
+    if (key === "count") return true;
+    if (key === "coins") return shopUnlocked || coins > 0;
+    if (key === "shards") return bazaarUnlocked || shards > 0;
+    if (key === "sparks") return outpostUpgrades.teenyClicks || sparks > 0;
+    if (key === "medals") return isChosenTeenyUnlocked(watcherTeenyId) || gardenUnlocked;
+    return false;
+  });
+  visibleCounters.forEach(function(key) {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "counters-dropdown-row";
@@ -1949,11 +1990,25 @@ function renderCountersDropdown() {
     });
     dropdown.appendChild(row);
   });
-  addRow("shop", "Shop", !hiddenButtons.includes("shop"), function() { toggleHiddenButton("shop"); });
-  addRow("bazaar", "Bazaar", !hiddenButtons.includes("bazaar"), function() { toggleHiddenButton("bazaar"); });
-  addRow("garden", "Garden", !hiddenButtons.includes("garden"), function() { toggleHiddenButton("garden"); });
-  addRow("outpost", "Outpost", !hiddenButtons.includes("outpost"), function() { toggleHiddenButton("outpost"); });
-  addRow("automations", "Automations", !hiddenButtons.includes("automations"), function() { toggleHiddenButton("automations"); });
+  if (unlockedThemeNames.length > 0 || selectedTheme !== null) {
+    addRow("themes", "Themes", !hiddenButtons.includes("themes"), function() { toggleHiddenButton("themes"); });
+  }
+  if (shopUnlocked) {
+    addRow("topMedals", "Top medals", !hiddenButtons.includes("topMedals"), function() { toggleHiddenButton("topMedals"); });
+    addRow("shop", "Shop", !hiddenButtons.includes("shop"), function() { toggleHiddenButton("shop"); });
+  }
+  if (bazaarUnlocked) {
+    addRow("bazaar", "Bazaar", !hiddenButtons.includes("bazaar"), function() { toggleHiddenButton("bazaar"); });
+  }
+  if (gardenUnlocked) {
+    addRow("garden", "Garden", !hiddenButtons.includes("garden"), function() { toggleHiddenButton("garden"); });
+  }
+  if (outpostUnlocked) {
+    addRow("outpost", "Outpost", !hiddenButtons.includes("outpost"), function() { toggleHiddenButton("outpost"); });
+  }
+  if (autoUnlocked) {
+    addRow("automations", "Automations", !hiddenButtons.includes("automations"), function() { toggleHiddenButton("automations"); });
+  }
   const sticky = localStorage.getItem("buttonStyle") === "sticky";
   addRow("buttonStyle", "Sticky button width", sticky, function() {
     const next = sticky ? "hug" : "sticky";
@@ -1971,24 +2026,9 @@ function updateBeginAgainButton() {
   button.textContent = `Begin again +${formatNumber(getNewBeginningMedalReward())}`;
 }
 function setupOutpostChrome() {
-  const themesToggle = document.getElementById("themes-toggle");
   const countersToggle = document.getElementById("counters-toggle");
   const countersDropdown = document.getElementById("counters-dropdown");
   const beginAgainButton = document.getElementById("begin-again-button");
-
-  if (themesToggle && !themesToggle.dataset.bound) {
-    themesToggle.dataset.bound = "true";
-    const collapsed = localStorage.getItem("themesCollapsed") === "true";
-    document.body.classList.toggle("themes-collapsed", collapsed);
-    themesToggle.setAttribute("aria-expanded", String(!collapsed));
-    themesToggle.addEventListener("click", function(event) {
-      event.stopPropagation();
-      const isCollapsed = document.body.classList.toggle("themes-collapsed");
-      localStorage.setItem("themesCollapsed", String(isCollapsed));
-      themesToggle.setAttribute("aria-expanded", String(!isCollapsed));
-      themesToggle.setAttribute("aria-label", isCollapsed ? "Show themes" : "Hide themes");
-    });
-  }
 
   if (countersToggle && !countersToggle.dataset.bound) {
     countersToggle.dataset.bound = "true";
@@ -2019,21 +2059,6 @@ function setupOutpostChrome() {
         dd.hidden = true;
         ct.setAttribute("aria-expanded", "false");
       }
-    });
-  }
-
-  const mainToggle = document.getElementById("main-toggle");
-  if (mainToggle && !mainToggle.dataset.bound) {
-    mainToggle.dataset.bound = "true";
-    const mainCollapsed = localStorage.getItem("mainCollapsed") === "true";
-    document.body.classList.toggle("main-collapsed", mainCollapsed);
-    mainToggle.setAttribute("aria-expanded", String(!mainCollapsed));
-    mainToggle.addEventListener("click", function(event) {
-      event.stopPropagation();
-      const collapsed = document.body.classList.toggle("main-collapsed");
-      localStorage.setItem("mainCollapsed", String(collapsed));
-      mainToggle.setAttribute("aria-expanded", String(!collapsed));
-      mainToggle.setAttribute("aria-label", collapsed ? "Expand main panel" : "Collapse main panel");
     });
   }
 
@@ -2153,25 +2178,14 @@ function updateAutomationButtons() {
 function updateOutpostChrome() {
   setupOutpostChrome();
   updateAutomationButtons();
-  const themesToggle = document.getElementById("themes-toggle");
   const countersToggle = document.getElementById("counters-toggle");
-  if (themesToggle) {
-    themesToggle.hidden = !gardenUnlocked;
-  }
   if (countersToggle) {
-    countersToggle.hidden = !gardenUnlocked;
+    countersToggle.hidden = !bazaarUnlocked;
   }
   updateBeginAgainButton();
   applyHiddenCounters();
   applyHiddenButtons();
   document.body.classList.toggle("button-style-sticky", localStorage.getItem("buttonStyle") === "sticky");
-  const mainToggle = document.getElementById("main-toggle");
-  if (mainToggle) {
-    if (gardenUnlocked) {
-      localStorage.setItem("mainToggleUnlocked", "true");
-    }
-    mainToggle.hidden = !(gardenUnlocked || localStorage.getItem("mainToggleUnlocked") === "true");
-  }
 }
 
 function updateEconomyUI(options = {}) {
@@ -3709,10 +3723,10 @@ function renderGarden() {
   }
 
   if (outpostUpgrades.keyToOutpost) {
-    addOutpostOffer("key to the outpost", "owned", null, null);
+    addOutpostOffer("Key to the Outpost", "owned", null, null);
   } else if (areAllGardenUpgradesComplete()) {
     addOutpostOffer(
-      "key to the outpost",
+      "Key to the Outpost",
       "",
       { p: 50000, s: 50000 },
       function() {
@@ -3727,12 +3741,12 @@ function renderGarden() {
         localStorage.removeItem("dinosUnlocked");
         updateCounterDisplays();
         renderAchievements();
-        showNotification(["Key to the outpost unlocked.", "Outpost is open.", "Dinos unlocked.", "Medals reset to 0."]);
+        showNotification(["Key to the Outpost unlocked.", "Outpost is open.", "Dinos unlocked.", "Medals reset to 0."]);
         renderOutpost();
         ensureDinoView();
       },
       "",
-      "Unlocks the Outpost and Dinosaurs, and resets your medals counter to 0."
+      "This will reset your medals counter to 0."
     );
   }
 
@@ -5308,7 +5322,7 @@ function resetEntireGame() {
         garden: Object.assign({}, endgameBase, { sparks: "5000", teenyUnlocked: allTeenyIds, lifetimeMedals: "100000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true" }),
         "pre-outpost": Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: false } }),
         outpost: Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: true } }),
-        endgame: Object.assign({}, endgameBase, { sparks: "1000000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, lifetimeMedals: "2000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { medalBonus: 5, keyToOutpost: true, keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, afkCount: 3, afkCoins: 3, afkShards: 3, medalExchange: true, medalExchangeAutoBought: true, medalExchangeAuto: false, organizeAutomation: true } })
+        endgame: Object.assign({}, endgameBase, { sparks: "1000000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, lifetimeMedals: "2000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { medalBonus: 20, keyToOutpost: true, keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, afkCount: 3, afkCoins: 3, afkShards: 3, medalExchange: true, medalExchangeAutoBought: true, medalExchangeAuto: false, organizeAutomation: true } })
       };
       writeStorage(Object.assign({
         playtestFlag: String(PLAYTESTING),
