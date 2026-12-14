@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document</title>
-    <link rel="stylesheet" href="style.css?v=dinos-toggle-1">
+    <link rel="stylesheet" href="style.css?v=dinos-toggle-23">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Encode+Sans+Semi+Expanded:wght@100;200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -86,6 +86,27 @@
         <button id="begin-again-choice" type="button">Yes</button>
         <button id="cancel-begin-again-choice" type="button">Nevermind</button>
     </dialog>
-    <script src="game.js?v=dinos-toggle-14"></script>
+    <dialog id="dino-card-dialog" class="dino-card-dialog encode-sans-semi-expanded-regular">
+        <div id="dino-card-modal-body"></div>
+    </dialog>
+    <dialog id="dino-battle-dialog" class="dino-card-dialog encode-sans-semi-expanded-regular">
+        <div id="dino-battle-modal-body"></div>
+    </dialog>
+    <dialog id="dino-trophy-dialog" class="dino-card-dialog dino-trophy-dialog encode-sans-semi-expanded-regular">
+        <div id="dino-trophy-modal-body"></div>
+    </dialog>
+    <dialog id="dino-pack-overlay" class="teeny-chest-overlay encode-sans-semi-expanded-regular" aria-label="Dino pack" tabindex="-1" hidden>
+        <div class="teeny-chest-content">
+            <div class="teeny-chest-visual">
+                <div class="teeny-chest-rays" aria-hidden="true"></div>
+                <img id="dino-pack-image" src="assets/dinos/dinosaur-egg.png" alt="">
+            </div>
+            <h2 id="dino-pack-title"></h2>
+            <p id="dino-pack-message"></p>
+            <p id="dino-pack-instruction" hidden></p>
+        </div>
+    </dialog>
+    <script src="dinos.js?v=10"></script>
+    <script src="game.js?v=dinos-toggle-18"></script>
 </body>
 </html>

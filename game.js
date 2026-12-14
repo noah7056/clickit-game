@@ -130,10 +130,6 @@ const outpostUpgrades = {
   medalExchangeAuto: savedOutpostUpgrades.medalExchangeAuto === true,
   organizeAutomation: savedOutpostUpgrades.organizeAutomation === true
 };
-let dinoUnlocked = JSON.parse(localStorage.getItem("dinoUnlocked") || "[]");
-if (!Array.isArray(dinoUnlocked)) {
-  dinoUnlocked = [];
-}
 const shopUpgradeTrackIds = [
   "startAt",
   "startIncrease",
@@ -1132,54 +1128,6 @@ const teenyDefinitions = [
   { id: "42", name: "TheWatcher", image: "assets/teenies/teeny42-TheWatcher.svg", chosen: true, description: "The achievements section is removed and your medals are shown among the main counters.", effect: {} }
 ];
 
-const dinoMilestones = [];
-for (let threshold = 5000; threshold <= 50000; threshold += 5000) {
-  dinoMilestones.push(threshold);
-}
-for (let threshold = 60000; threshold <= 100000; threshold += 10000) {
-  dinoMilestones.push(threshold);
-}
-for (let threshold = 120000; threshold <= 200000; threshold += 20000) {
-  dinoMilestones.push(threshold);
-}
-dinoMilestones.push(250000, 300000, 400000, 500000, 750000, 1000000);
-
-const dinoDefinitions = [
-  ["t-rex", "T-Rex", "t-rex.png"],
-  ["stegosaurus", "Stegosaurus", "stegosaurus.png"],
-  ["triceratops", "Triceratops", "triceratops.png"],
-  ["pterodactyl", "Pterodactyl", "pterodactyl.png"],
-  ["ankylosaurus", "Ankylosaurus", "ankylosaurus.png"],
-  ["allosaurus", "Allosaurus", "allosaurus.png"],
-  ["brachiosaurus", "Brachiosaurus", "brachiosaurus.png"],
-  ["dilophosaurus", "Dilophosaurus", "dilophosaurus.png"],
-  ["mosasaurus", "Mosasaurus", "mosasaurus.png"],
-  ["elasmosaurus", "Elasmosaurus", "elasmosaurus.png"],
-  ["archaeopteryx", "Archaeopteryx", "archaeopteryx.png"],
-  ["protoceratops", "Protoceratops", "protoceratops.png"],
-  ["carnotaurus", "Carnotaurus", "carnotaurus.png"],
-  ["dimetrodon", "Dimetrodon", "dimetrodon.png"],
-  ["dunkleosteus", "Dunkleosteus", "dunkleosteus.png"],
-  ["ouranosaurus", "Ouranosaurus", "ouranosaurus.png"],
-  ["beipiaosaurus", "Beipiaosaurus", "beipiaosaurus.png"],
-  ["gigantosaurus", "Gigantosaurus", "gigantosaurus.png"],
-  ["quetzalcoatlus", "Quetzalcoatlus", "quetzalcoatlus.png"],
-  ["nautilus", "Nautilus", "nautilus.png"],
-  ["purple-ankylosaurus", "Purple Anky", "purple-ankylosaurus.png"],
-  ["origami-dino", "Origami Dino", "origami-dino.png"],
-  ["toy-dino", "Toy Dino", "toy-dino.png"],
-  ["photographer-dino", "Tourist Dino", "photographer-dino.png"],
-  ["pink-t-rex", "Pink T-Rex", "pink-t-rex.png"],
-  ["google-dino", "Google Dino", "google-dino.svg"]
-].map(function([id, name, file], index) {
-  return {
-    id,
-    name,
-    image: `assets/dinos/${file}`,
-    threshold: dinoMilestones[index]
-  };
-});
-const dinoLockedImage = dinoDefinitions[0].image;
 const medalExchangeSparkCost = 100;
 const medalExchangeMedalsPerExchange = 10000;
 
@@ -2200,6 +2148,7 @@ function updateEconomyUI(options = {}) {
     checkAchievements();
   }
   updateCounterDisplays();
+  updateShopAffordability();
   shardDisplay.hidden = shards === 0 && !bazaarUnlocked;
   sparkDisplay.hidden = !outpostUpgrades.teenyClicks;
   const earnedCoins = getPrestigeCoins();
@@ -2337,6 +2286,19 @@ function showNotification(messages) {
   }, 3000);
 }
 
+function showNotEnoughCurrency(currencies, dialog = null) {
+  const missingCurrencies = [...new Set(currencies.filter(Boolean))];
+  if (missingCurrencies.length === 0) {
+    return;
+  }
+  const message = `Not enough ${missingCurrencies.join(" + ")}`;
+  if (dialog && typeof showDinoActionMessage === "function") {
+    showDinoActionMessage(message, dialog);
+  } else {
+    showNotification([message]);
+  }
+}
+
 function saveUpgrades() {
   localStorage.setItem("prestigeUpgrades", JSON.stringify(upgrades));
 }
@@ -2418,14 +2380,28 @@ function getTeenyAutoClicksPerSecond() {
   return outpostUpgrades.teenyAuto && outpostUpgrades.teenyAutoEnabled ? 1 + getOutpostTrackValue("teenySpeed") : 0;
 }
 
-function canAffordOutpostCost(cost) {
+function getMissingOutpostCurrency(cost) {
   if (!cost) {
-    return true;
+    return [];
   }
-  return (Number(cost.c) || 0) <= coins
-    && (Number(cost.s) || 0) <= shards
-    && (Number(cost.p) || 0) <= sparks
-    && (Number(cost.m) || 0) <= getLifetimeMedals();
+  const missingCurrencies = [];
+  if ((Number(cost.c) || 0) > coins) {
+    missingCurrencies.push("coins");
+  }
+  if ((Number(cost.s) || 0) > shards) {
+    missingCurrencies.push("shards");
+  }
+  if ((Number(cost.p) || 0) > sparks) {
+    missingCurrencies.push("sparks");
+  }
+  if ((Number(cost.m) || 0) > getLifetimeMedals()) {
+    missingCurrencies.push("medals");
+  }
+  return missingCurrencies;
+}
+
+function canAffordOutpostCost(cost) {
+  return getMissingOutpostCurrency(cost).length === 0;
 }
 
 function payOutpostCost(cost) {
@@ -2464,30 +2440,6 @@ function formatOutpostCost(cost) {
     parts.push(`${formatNumber(Number(cost.m))} medal${Number(cost.m) === 1 ? "" : "s"}`);
   }
   return parts.join(" + ");
-}
-
-function syncDinoUnlocks(silent = false) {
-  if (!areDinosUnlocked()) {
-    return [];
-  }
-  const newlyUnlocked = dinoDefinitions.filter(dino =>
-    !dinoUnlocked.includes(dino.id) && getLifetimeMedals() >= dino.threshold);
-  if (newlyUnlocked.length === 0) {
-    return [];
-  }
-
-  newlyUnlocked.forEach(dino => dinoUnlocked.push(dino.id));
-  localStorage.setItem("dinoUnlocked", JSON.stringify(dinoUnlocked));
-  renderDinos();
-  if (!silent) {
-    const names = newlyUnlocked.map(dino => dino.name);
-    showNotification([
-      names.length === 1
-        ? `Dino unlocked: ${names[0]}.`
-        : `Unlocked ${names.length} dinos: ${names.join(", ")}.`
-    ]);
-  }
-  return newlyUnlocked;
 }
 
 function collectTeenySparks(teeny, isAuto) {
@@ -3189,6 +3141,16 @@ function areShardFeaturesVisible() {
   return areCoinUpgradesMaxed() || shards > 0 || bazaarUnlocked;
 }
 
+function getCurrencyName(currency) {
+  if (currency === "s") {
+    return "shards";
+  }
+  if (currency === "k") {
+    return "magic keys";
+  }
+  return "coins";
+}
+
 function addShopOffer(name, value, price, purchase, currency = "c", status = "", notificationMessage = "", target = shopUpgrades, buttonLabel = "") {
   const offer = document.createElement("div");
   offer.className = "shop-upgrade";
@@ -3202,9 +3164,12 @@ function addShopOffer(name, value, price, purchase, currency = "c", status = "",
     button.type = "button";
     button.className = "shop-buy-button";
     button.textContent = buttonLabel || `Buy (${formatNumber(price)}${currency})`;
-    button.disabled = getCurrencyBalance(currency) < price;
+    button.dataset.currency = currency;
+    button.dataset.price = String(price);
+    button.setAttribute("aria-disabled", String(getCurrencyBalance(currency) < price));
     button.addEventListener("click", function() {
       if (getCurrencyBalance(currency) < price) {
+        showNotEnoughCurrency([getCurrencyName(currency)]);
         return;
       }
       if (currency === "s") {
@@ -3233,12 +3198,6 @@ function addShopOffer(name, value, price, purchase, currency = "c", status = "",
       }
       renderShop();
       renderBazaar();
-      const purchaseNotification = typeof notificationMessage === "function"
-        ? notificationMessage()
-        : notificationMessage;
-      if (purchaseNotification !== null) {
-        showNotification([purchaseNotification || `Upgrade purchased: ${name} ${value}.`]);
-      }
     });
     offer.appendChild(button);
   }
@@ -3254,6 +3213,14 @@ function getCurrencyBalance(currency) {
     return magicKeys;
   }
   return coins;
+}
+
+function updateShopAffordability() {
+  document.querySelectorAll(".shop-buy-button[data-currency][data-price]").forEach(function(button) {
+    const price = Number(button.dataset.price) || 0;
+    const canAfford = getCurrencyBalance(button.dataset.currency) >= price;
+    button.setAttribute("aria-disabled", String(!canAfford));
+  });
 }
 
 function renderBazaar() {
@@ -3422,10 +3389,10 @@ function updateOutpostAffordability() {
         p: Number(button.dataset.costP) || 0,
         m: Number(button.dataset.costM) || 0
       };
-      button.disabled = !canAffordOutpostCost(cost);
+      button.setAttribute("aria-disabled", String(!canAffordOutpostCost(cost)));
     });
     container.querySelectorAll(".medal-exchange-buy-button").forEach(function(button) {
-      button.disabled = sparks < medalExchangeSparkCost;
+      button.setAttribute("aria-disabled", String(sparks < medalExchangeSparkCost));
     });
   });
 }
@@ -3455,8 +3422,13 @@ function addOutpostOffer(name, value, cost, purchase, status = "", description =
     button.dataset.costS = String(Number(cost.s) || 0);
     button.dataset.costP = String(Number(cost.p) || 0);
     button.dataset.costM = String(Number(cost.m) || 0);
-    button.disabled = !canAffordOutpostCost(cost);
+    button.setAttribute("aria-disabled", String(!canAffordOutpostCost(cost)));
     button.addEventListener("click", function() {
+      const missingCurrencies = getMissingOutpostCurrency(cost);
+      if (missingCurrencies.length > 0) {
+        showNotEnoughCurrency(missingCurrencies);
+        return;
+      }
       if (!payOutpostCost(cost)) {
         return;
       }
@@ -3511,7 +3483,6 @@ function addOutpostTrack(trackId, appendTarget = gardenUpgradesContainer) {
     nextLevel ? nextLevel.cost : null,
     nextLevel ? function() {
       outpostUpgrades[trackId] = level + 1;
-      showNotification([`${track.name} upgraded to ${track.formatValue(value)}.`]);
     } : null,
     status,
     track.description,
@@ -3529,7 +3500,6 @@ function addOutpostOneTime(featureId, appendTarget = gardenUpgradesContainer) {
     owned ? null : upgrade.cost,
     owned ? null : function() {
       outpostUpgrades[featureId] = true;
-      showNotification([`${upgrade.name} unlocked.`]);
     },
     "",
     upgrade.description,
@@ -3553,9 +3523,13 @@ function addMedalExchange() {
   buyButton.type = "button";
   buyButton.className = "shop-buy-button medal-exchange-buy-button";
   buyButton.textContent = `Buy (${formatNumber(medalExchangeSparkCost)} sparks)`;
-  buyButton.disabled = sparks < medalExchangeSparkCost;
+  buyButton.setAttribute("aria-disabled", String(sparks < medalExchangeSparkCost));
   buyButton.addEventListener("click", function(event) {
     event.stopPropagation();
+    if (sparks < medalExchangeSparkCost) {
+      showNotEnoughCurrency(["sparks"]);
+      return;
+    }
     if (convertSparksToMedals(1) <= 0) {
       return;
     }
@@ -3574,8 +3548,13 @@ function addMedalExchange() {
     autoButton.dataset.costS = String(autoCost.s || 0);
     autoButton.dataset.costP = String(autoCost.p || 0);
     autoButton.dataset.costM = String(autoCost.m || 0);
-    autoButton.disabled = !canAffordOutpostCost(autoCost);
+    autoButton.setAttribute("aria-disabled", String(!canAffordOutpostCost(autoCost)));
     autoButton.addEventListener("click", function() {
+      const missingCurrencies = getMissingOutpostCurrency(autoCost);
+      if (missingCurrencies.length > 0) {
+        showNotEnoughCurrency(missingCurrencies);
+        return;
+      }
       if (!payOutpostCost(autoCost)) {
         return;
       }
@@ -3614,7 +3593,6 @@ function addTeenyAuto() {
       function() {
         outpostUpgrades.teenyAuto = true;
         outpostUpgrades.teenyAutoEnabled = true;
-        showNotification([`${upgrade.name} unlocked.`]);
       },
       "",
       ""
@@ -3684,7 +3662,7 @@ function renderOutpost() {
       "Organize automation",
       "",
       { p: 50000, s: 50000 }, // replaced by key-to-outpost? no, organize price
-      function() { outpostUpgrades.organizeAutomation = true; showNotification(["Organize automation unlocked."]); },
+      function() { outpostUpgrades.organizeAutomation = true; },
       "",
       "",
       `Buy (${formatOutpostCost({ p: 50000, s: 50000 })})`, // wrong key pricing placeholder
@@ -3741,7 +3719,6 @@ function renderGarden() {
         localStorage.removeItem("dinosUnlocked");
         updateCounterDisplays();
         renderAchievements();
-        showNotification(["Key to the Outpost unlocked.", "Outpost is open.", "Dinos unlocked.", "Medals reset to 0."]);
         renderOutpost();
         ensureDinoView();
       },
@@ -4540,120 +4517,6 @@ function ensureTeenyView() {
   }
 }
 
-function getDinoTooltip(dino) {
-  const unlocked = dinoUnlocked.includes(dino.id);
-  if (unlocked) {
-    return `Unlocked at ${formatNumber(dino.threshold)} medals.`;
-  }
-  return `Earn ${formatNumber(dino.threshold)} medals to unlock.\n(${formatNumber(getLifetimeMedals())}/${formatNumber(dino.threshold)})`;
-}
-
-function areDinosUnlocked() {
-  // Playtesting override in localStorage. If dinosUnlocked is "true", force dinos open;
-  // otherwise follow normal Outpost progression so natural unlocking still works.
-  if (localStorage.getItem("dinosUnlocked") === "true") {
-    return true;
-  }
-  // Normal unlock path: Dinos come with the separate Outpost.
-  return outpostUnlocked;
-}
-
-function setDinosUnlocked(enabled) {
-  if (enabled) {
-    localStorage.setItem("dinosUnlocked", "true");
-    ensureDinoView();
-  } else {
-    localStorage.removeItem("dinosUnlocked");
-    outpostUnlocked = false;
-    outpostUpgrades.keyToOutpost = false;
-    dinoUnlocked = [];
-    localStorage.setItem("outpostUnlocked", "false");
-    localStorage.setItem("dinoUnlocked", "[]");
-    saveOutpostUpgrades();
-    updateEconomyUI();
-    renderGarden();
-    renderOutpost();
-    renderDinos();
-    applyUnlockView();
-  }
-}
-window.areDinosUnlocked = areDinosUnlocked;
-window.setDinosUnlocked = setDinosUnlocked;
-
-function renderDinos() {
-  let grid = document.getElementById("dino-grid");
-  if (!grid) {
-    if (!areDinosUnlocked()) {
-      applyUnlockView();
-      return;
-    }
-    grid = document.createElement("div");
-    grid.id = "dino-grid";
-    unlocks.appendChild(grid);
-  }
-  const toggle = document.getElementById("unlock-toggle");
-  grid.innerHTML = "";
-  if (toggle) {
-    grid.appendChild(toggle);
-  }
-  if (!areDinosUnlocked()) {
-    applyUnlockView();
-    return;
-  }
-
-  dinoDefinitions.forEach(function(dino) {
-    const isUnlocked = dinoUnlocked.includes(dino.id);
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = `dino-tile${isUnlocked ? "" : " locked"}`;
-    tile.dataset.dinoId = dino.id;
-    tile.setAttribute("aria-label", isUnlocked ? dino.name : `Locked dino. Earn ${formatNumber(dino.threshold)} medals.`);
-
-    const image = document.createElement("img");
-    image.className = "icon";
-    image.src = isUnlocked ? dino.image : dinoLockedImage;
-    image.alt = isUnlocked ? dino.name : "Locked dino";
-    image.loading = "lazy";
-
-    const name = document.createElement("span");
-    name.className = "dino-name";
-    name.textContent = isUnlocked ? dino.name : "???";
-
-    const tooltip = document.createElement("span");
-    tooltip.className = "unlock-tooltip encode-sans-semi-expanded-regular";
-    tooltip.textContent = getDinoTooltip(dino);
-    tooltip.style.whiteSpace = "pre-line";
-
-    tile.append(image, name, tooltip);
-    tile.addEventListener("mousemove", function(event) {
-      const margin = 12;
-      const maxLeft = window.innerWidth - tooltip.offsetWidth - margin * 2;
-      const maxTop = window.innerHeight - tooltip.offsetHeight - margin * 2;
-      tooltip.style.left = `${Math.max(margin, Math.min(event.clientX, maxLeft))}px`;
-      tooltip.style.top = `${Math.max(margin, Math.min(event.clientY, maxTop))}px`;
-    });
-    tile.addEventListener("click", function() {
-      image.classList.remove("icon-clicked");
-      void image.offsetWidth;
-      image.classList.add("icon-clicked");
-    });
-    grid.appendChild(tile);
-  });
-  applyUnlockView();
-}
-
-function ensureDinoView() {
-  if (!areDinosUnlocked()) {
-    return;
-  }
-  let grid = document.getElementById("dino-grid");
-  if (!grid) {
-    grid = document.createElement("div");
-    grid.id = "dino-grid";
-    unlocks.appendChild(grid);
-  }
-  renderDinos();
-}
 
 function toggleUnlockView() {
   const image = document.getElementById("unlock-toggle-image");
@@ -4696,7 +4559,7 @@ function applyUnlockView() {
   const activeGrid = teeniesView
     ? document.getElementById("teeny-grid")
     : dinosView
-      ? document.getElementById("dino-grid")
+      ? (document.getElementById("dino-top-row") || document.getElementById("dino-grid"))
       : null;
   if (activeGrid) {
     activeGrid.prepend(toggle);
@@ -5178,6 +5041,11 @@ function resetEntireGame() {
     "outpostUnlockedAnnounced",
     "outpostUpgrades",
     "dinoUnlocked",
+    "dinoCards",
+    "dinoSquad",
+    "dinoBattle",
+    "dinoBattleSpeed",
+    "dinoUpgrades",
     "dinosUnlocked",
     "playtestFlag",
     "sparks",
@@ -5321,8 +5189,8 @@ function resetEntireGame() {
         chosen: Object.assign({}, endgameBase, { teenyUnlocked: baseTeenyIds, lifetimeMedals: String(getMaxMedals() * 2) }),
         garden: Object.assign({}, endgameBase, { sparks: "5000", teenyUnlocked: allTeenyIds, lifetimeMedals: "100000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true" }),
         "pre-outpost": Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: false } }),
-        outpost: Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: true } }),
-        endgame: Object.assign({}, endgameBase, { sparks: "1000000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, lifetimeMedals: "2000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { medalBonus: 20, keyToOutpost: true, keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, afkCount: 3, afkCoins: 3, afkShards: 3, medalExchange: true, medalExchangeAutoBought: true, medalExchangeAuto: false, organizeAutomation: true } })
+        outpost: Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, dinoCards: Object.fromEntries(allDinoIds.map(id => [id, { owned: 3, rarity: 1 }])), lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: true } }),
+        endgame: Object.assign({}, endgameBase, { sparks: "1000000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, dinoCards: Object.fromEntries(allDinoIds.map(id => [id, { owned: 5, rarity: 3 }])), lifetimeMedals: "2000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { medalBonus: 20, keyToOutpost: true, keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, afkCount: 3, afkCoins: 3, afkShards: 3, medalExchange: true, medalExchangeAutoBought: true, medalExchangeAuto: false, organizeAutomation: true } })
       };
       writeStorage(Object.assign({
         playtestFlag: String(PLAYTESTING),
