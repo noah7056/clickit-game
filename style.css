@@ -694,19 +694,23 @@ body.theme-origami {
     background-color: #138496;
 }
 
-#full-reset-choice {
+#full-reset-choice,
+#full-reset-confirm-choice {
     background-color: #dc3545;
 }
 
-#full-reset-choice:hover {
+#full-reset-choice:hover,
+#full-reset-confirm-choice:hover {
     background-color: #c82333;
 }
 
-#cancel-reset-choice {
+#cancel-reset-choice,
+#cancel-full-reset-choice {
     background-color: #6c757d;
 }
 
-#cancel-reset-choice:hover {
+#cancel-reset-choice:hover,
+#cancel-full-reset-choice:hover {
     background-color: #5a6268;
 }
 
@@ -1721,13 +1725,15 @@ body.improved-graphics .dino-tile:active {
     bottom: 20px;
     left: 50%;
     z-index: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 2px;
     max-width: calc(100% - 32px);
-    padding: 10px 16px;
-    border-radius: 4px;
-    background: #333;
-    color: white;
-    text-align: center;
-    white-space: pre-line;
+    max-height: 50vh;
+    overflow: hidden;
+    padding: 0;
     opacity: 0;
     pointer-events: none;
     transform: translate(-50%, 10px);
@@ -1737,6 +1743,18 @@ body.improved-graphics .dino-tile:active {
 .notification-visible {
     opacity: 1;
     transform: translate(-50%, 0);
+}
+
+.notification-message {
+    max-width: 100%;
+    padding: 6px 12px;
+    border-radius: 4px;
+    background: #333;
+    color: white;
+    text-align: center;
+    white-space: pre-line;
+    overflow-wrap: break-word;
+    transition: opacity 0.35s ease;
 }
 
 #notification[popover] {

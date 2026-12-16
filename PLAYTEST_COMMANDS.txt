@@ -17,7 +17,7 @@ DevTools Console (Cmd+Option+J on Mac / Ctrl+Shift+J on Windows).
       - "shop"         First prestige unlocked (Shop open, 100 coins).
       - "bazaar"       Bazaar unlocked (Shop maxed, 500 shards).
       - "teenies"      Teenies unlocked (beginAgainCount = 1, 10 base teenies).
-      - "chosen"       Chosen Teenies stage (beginAgainCount = 7, ready for Watcher/Garden).
+      - "chosen"       Chosen Teenies stage (beginAgainCount = 6, one begin again from Watcher/Garden).
       - "garden"       Garden unlocked (Outpost & Dinos locked, 5k sparks).
       - "pre-outpost"  Garden maxed + 100k sparks/shards, ready to click "key to the outpost".
       - "outpost"      Outpost unlocked + all Dinos group-unlocked.

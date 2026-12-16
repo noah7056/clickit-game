@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <title>ClickIt</title>
     <link rel="stylesheet" href="style.css?v=dinos-toggle-23">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -80,6 +80,11 @@
         </div>
         <button id="full-reset-choice" type="button">Reset game</button>
         <button id="cancel-reset-choice" type="button">Nevermind</button>
+    </dialog>
+    <dialog id="full-reset-confirm-dialog" class="reset-dialog encode-sans-semi-expanded-regular">
+        <p>Delete all progress and start over?<br>This cannot be undone.</p>
+        <button id="full-reset-confirm-choice" type="button">Yes, reset everything</button>
+        <button id="cancel-full-reset-choice" type="button">Nevermind</button>
     </dialog>
     <dialog id="begin-again-dialog" class="reset-dialog encode-sans-semi-expanded-regular">
         <p id="begin-again-dialog-message">Are you sure you want to begin again?</p>

@@ -1,4 +1,4 @@
-const PLAYTESTING = true;
+const PLAYTESTING = false;
 const PLAYTESTING_LIFETIME_MEDALS = null; // Set to a number to override the playtest total.
 let count = Number(localStorage.getItem("count")) || 0;
 let unlocked = JSON.parse(localStorage.getItem("unlocked")) || [];
@@ -242,12 +242,15 @@ const medalCounter = document.getElementById("medal-counter");
 const achievementsMedalCounter = document.getElementById("achievements-medal-counter");
 const medalsContainer = document.getElementById("medals");
 const resetDialog = document.getElementById("reset-dialog");
+const fullResetConfirmDialog = document.getElementById("full-reset-confirm-dialog");
 const beginAgainDialog = document.getElementById("begin-again-dialog");
 const beginAgainChoiceButton = document.getElementById("begin-again-choice");
 const cancelBeginAgainButton = document.getElementById("cancel-begin-again-choice");
 const prestigeChoiceButton = document.getElementById("prestige-choice");
 const autoPrestigeButton = document.getElementById("auto-prestige-toggle");
 const fullResetButton = document.getElementById("full-reset-choice");
+const fullResetConfirmButton = document.getElementById("full-reset-confirm-choice");
+const cancelFullResetButton = document.getElementById("cancel-full-reset-choice");
 const cancelResetButton = document.getElementById("cancel-reset-choice");
 const notification = document.getElementById("notification");
 const teenyChestOverlay = document.getElementById("teeny-chest-overlay");
@@ -833,7 +836,7 @@ const achievementDefinitions = [
   { id: "shopMax", name: "Max out a shop upgrade", target: 1, medals: 2, progress: getMaxedShopUpgradeCount },
   { id: "shopMaxAll", name: "Max out every shop upgrade", target: 7, medals: 5, progress: getMaxedShopUpgradeCount },
   { id: "bazaarMax", name: "Max out a bazaar upgrade", target: 1, medals: 2, progress: getMaxedBazaarUpgradeCount, visible: () => bazaarUnlocked },
-  { id: "bazaarMaxAll", name: "Max out every bazaar upgrade", target: 6, medals: 5, progress: getMaxedBazaarUpgradeCount, visible: () => bazaarUnlocked },
+  { id: "bazaarMaxAll", name: "Max out every bazaar upgrade", target: 5, medals: 5, progress: getMaxedBazaarUpgradeCount, visible: () => bazaarUnlocked },
   { id: "medal1Clicks10", name: "Click the first medal 10 times", target: 10, medals: 1, progress: () => gameStats.medalClicks[0] },
   { id: "medal1Clicks30", name: "Click the first medal 30 times", target: 30, medals: 1, progress: () => gameStats.medalClicks[0] },
   { id: "medal1Clicks100", name: "Click the first medal 100 times", target: 100, medals: 2, progress: () => gameStats.medalClicks[0] },
@@ -1162,18 +1165,18 @@ const outpostUpgradeTracks = {
     name: "Auto count boost",
     formatValue: value => `+${value}% auto count`,
     levels: [
-      { value: 25, cost: { m: 5000 } },
-      { value: 50, cost: { m: 10000 } },
-      { value: 100, cost: { m: 25000 } }
+      { value: 25, cost: { m: 2000 } },
+      { value: 50, cost: { m: 4000 } },
+      { value: 100, cost: { m: 8000 } }
     ]
   },
   afkCoins: {
     name: "Auto coin boost",
     formatValue: value => `+${value}% auto coins`,
     levels: [
-      { value: 50, cost: { m: 5000 } },
-      { value: 100, cost: { m: 10000 } },
-      { value: 200, cost: { m: 25000 } }
+      { value: 50, cost: { m: 2000 } },
+      { value: 100, cost: { m: 4000 } },
+      { value: 200, cost: { m: 8000 } }
     ]
   },
   afkShards: {
@@ -1227,7 +1230,7 @@ const outpostOneTimeUpgrades = {
   },
   teenyClicks: {
     name: "Teeny clicks earn sparks",
-    cost: { m: 100000 }
+    cost: { m: 20000 }
   },
   teenyAuto: {
     name: "Teeny clicks automation",
@@ -1604,7 +1607,10 @@ achievementsButton.addEventListener("click", function() {
   renderAchievements();
   updateIconsVisibility();
 });
-window.addEventListener("resize", () => requestAnimationFrame(updateIconsVisibility));
+window.addEventListener("resize", () => {
+  requestAnimationFrame(updateIconsVisibility);
+  updateNotificationStack();
+});
 resetButton.addEventListener("click", reset);
 prestigeChoiceButton.addEventListener("click", function() {
   resetDialog.close();
@@ -1624,7 +1630,14 @@ autoPrestigeButton.addEventListener("click", function() {
 });
 fullResetButton.addEventListener("click", function() {
   resetDialog.close();
+  requestFullReset();
+});
+fullResetConfirmButton.addEventListener("click", function() {
+  fullResetConfirmDialog.close();
   resetEntireGame();
+});
+cancelFullResetButton.addEventListener("click", function() {
+  fullResetConfirmDialog.close();
 });
 cancelResetButton.addEventListener("click", function() {
   resetDialog.close();
@@ -1784,6 +1797,12 @@ function updateAutoButton() {
   const autoLabel = document.body.classList.contains("organize-automation") ? "Auto count" : "Auto";
   autoButton.textContent = `${autoLabel} ${getAutoClicksPerSecond()}/s`;
   autoButton.setAttribute("aria-pressed", String(autoEnabled));
+  // Explain what Auto actually clicks until the Shop (where icon clicks start paying off) is unlocked.
+  if (shopUnlocked) {
+    autoButton.removeAttribute("title");
+  } else {
+    autoButton.title = "Clicks a random icon for you. Icon clicks get stronger with Shop upgrades.";
+  }
 }
 
 function getHiddenButtons() {
@@ -2263,24 +2282,52 @@ function getShardPrice(levelIndex, maxLevelIndex) {
   return Math.round(1 + (maxShardUpgradePrice - 1) * progress ** 2);
 }
 
+function updateNotificationStack() {
+  const items = Array.from(notification.querySelectorAll(".notification-message"));
+  if (items.length === 0) {
+    return;
+  }
+  const newest = items[items.length - 1];
+  const newestBottom = newest.getBoundingClientRect().bottom;
+  const fadeStartDistance = window.innerHeight * 0.08;
+  const fadeEndDistance = window.innerHeight * 0.38;
+  items.forEach(function(item, index) {
+    const fromNewest = items.length - 1 - index;
+    const distanceAboveNewest = Math.max(0, newestBottom - item.getBoundingClientRect().bottom);
+    const spatialOpacity = distanceAboveNewest <= fadeStartDistance
+      ? 1
+      : Math.max(0, 1 - ((distanceAboveNewest - fadeStartDistance) / Math.max(1, fadeEndDistance - fadeStartDistance)));
+    const ageOpacity = Math.max(0, 1 - fromNewest * 0.08);
+    item.style.opacity = String(spatialOpacity * ageOpacity);
+  });
+}
+
 function showNotification(messages) {
   if (messages.length === 0) {
     return;
   }
 
-  notificationLines = [...new Set([...notificationLines, ...messages])];
-  notification.textContent = notificationLines.join("\n");
+  const freshMessages = [...new Set(messages)].filter(message => !notificationLines.includes(message));
+  notificationLines = [...notificationLines, ...freshMessages];
+  freshMessages.forEach(function(message) {
+    const item = document.createElement("div");
+    item.className = "notification-message";
+    item.textContent = message;
+    notification.appendChild(item);
+  });
   notification.hidden = false;
   clearTimeout(notificationTimer);
   clearTimeout(notificationHideTimer);
+  updateNotificationStack();
   requestAnimationFrame(function() {
     notification.classList.add("notification-visible");
+    updateNotificationStack();
   });
   notificationTimer = setTimeout(function() {
     notification.classList.remove("notification-visible");
     notificationHideTimer = setTimeout(function() {
       notification.hidden = true;
-      notification.textContent = "";
+      notification.replaceChildren();
       notificationLines = [];
     }, 350);
   }, 3000);
@@ -2745,17 +2792,54 @@ function buildMedals() {
   renderMedals();
 }
 
+function getBaseUpgradeMaxValue(trackId) {
+  switch (trackId) {
+    case "startAt":
+      return maxStartAt;
+    case "startIncrease":
+      return maxStartIncrease;
+    case "startAutoCps":
+      return maxStartAutoCps;
+    case "doubleChance":
+      return 99;
+    case "iconBonus":
+      return maxIconBonus;
+    case "iconMultiplier":
+      return iconMultiplierValues[iconMultiplierValues.length - 1];
+    case "clickMultiplier":
+      return clickMultiplierValues[clickMultiplierValues.length - 1];
+    case "coinMultiplier":
+      return coinMultiplierValues[coinMultiplierValues.length - 1];
+    default:
+      return null;
+  }
+}
+
 function getCurrentMaxUpgradeValue(trackId) {
   const track = advancedUpgradeTracks[trackId];
-  // Only count levels available right now; later teeny-gated levels don't make a track impossible to max early.
-  const availableLevels = track.levels.filter(level => !level.teenyId || teenyUnlocked.includes(level.teenyId));
-  if (availableLevels.length === 0) {
-    return upgrades[trackId];
+  if (!track) {
+    return null;
   }
-  return availableLevels[availableLevels.length - 1].value;
+  // Only count advanced levels available right now; later teeny-gated levels
+  // don't make a track impossible to max early. Base Shop/Bazaar progression
+  // still has a real maximum, though: a track with no available advanced
+  // levels is only maxed once it reaches that base maximum. Tracks with no
+  // base progression (countBoost, coinBoost, shardBonus) cannot be maxed
+  // until an advanced level is actually available.
+  const availableLevels = track.levels.filter(level => !level.teenyId || teenyUnlocked.includes(level.teenyId));
+  const advancedMax = availableLevels.length > 0 ? availableLevels[availableLevels.length - 1].value : null;
+  const baseMax = getBaseUpgradeMaxValue(trackId);
+  if (advancedMax === null) {
+    return baseMax;
+  }
+  if (baseMax === null) {
+    return advancedMax;
+  }
+  return Math.max(baseMax, advancedMax);
 }
 function isUpgradeTrackMaxed(trackId) {
-  return upgrades[trackId] >= getCurrentMaxUpgradeValue(trackId);
+  const currentMax = getCurrentMaxUpgradeValue(trackId);
+  return currentMax !== null && upgrades[trackId] >= currentMax;
 }
 
 function getMaxedShopUpgradeCount() {
@@ -2771,9 +2855,9 @@ function getMaxedShopUpgradeCount() {
 }
 
 function getMaxedBazaarUpgradeCount() {
+  // Keep Icons is purchased in the Shop now, so it no longer counts as a Bazaar upgrade.
   return [
     upgrades.improvedGraphics,
-    upgrades.keepIcons,
     isUpgradeTrackMaxed("iconMultiplier"),
     isUpgradeTrackMaxed("clickMultiplier"),
     isUpgradeTrackMaxed("coinMultiplier"),
@@ -2998,6 +3082,20 @@ function renderShop() {
   addNewUpgradeOffer("countBoost", shopUpgrades);
   addNewUpgradeOffer("coinBoost", shopUpgrades);
 
+  if (upgrades.keepIcons) {
+    addShopOffer("Keep all icons", "owned", null, null, "c", "", "");
+  } else {
+    addShopOffer(
+      "Keep all icons on prestige",
+      "",
+      getDiscountedUpgradePrice(5),
+      function() { upgrades.keepIcons = true; },
+      "c",
+      "",
+      "All icons will now be kept on prestige."
+    );
+  }
+
   if (areCoinUpgradesMaxed()) {
     const exchangeOffer = addShopOffer(
       "Shard exchange",
@@ -3151,6 +3249,23 @@ function getCurrencyName(currency) {
   return "coins";
 }
 
+function applyRunStartUpgradesIfAtRunStart() {
+  // Shop upgrades that only take effect at the start of a run should apply
+  // immediately when bought before the current run has gained any count,
+  // instead of forcing a second prestige-for-0-coins just to activate them.
+  if (count !== runStartCount) {
+    return;
+  }
+  runStartIncrease = upgrades.startIncrease;
+  if (upgrades.startAt > count) {
+    addToCount((upgrades.startAt - count) / getCountMultiplier());
+    runStartCount = count;
+    localStorage.setItem("runStartCount", String(runStartCount));
+    localStorage.setItem("count", String(count));
+    localStorage.setItem("highestCount", String(highestCount));
+  }
+}
+
 function addShopOffer(name, value, price, purchase, currency = "c", status = "", notificationMessage = "", target = shopUpgrades, buttonLabel = "") {
   const offer = document.createElement("div");
   offer.className = "shop-upgrade";
@@ -3190,6 +3305,7 @@ function addShopOffer(name, value, price, purchase, currency = "c", status = "",
       }
       saveStats();
       saveUpgrades();
+      applyRunStartUpgradesIfAtRunStart();
       updateEconomyUI();
       updateAutoButton();
       updateIncreaseButton();
@@ -3198,6 +3314,16 @@ function addShopOffer(name, value, price, purchase, currency = "c", status = "",
       }
       renderShop();
       renderBazaar();
+      const resolvedNotificationMessage = typeof notificationMessage === "function"
+        ? notificationMessage()
+        : notificationMessage;
+      const purchaseMessage = resolvedNotificationMessage
+        || (notificationMessage === "" && value && value !== "owned" && value !== "locked"
+          ? `${name}: ${value}`
+          : "");
+      if (purchaseMessage) {
+        showNotification([purchaseMessage]);
+      }
     });
     offer.appendChild(button);
   }
@@ -3244,21 +3370,6 @@ function renderBazaar() {
       "s",
       "",
       "Improved graphics unlocked.",
-      bazaarUpgrades
-    );
-  }
-
-  if (upgrades.keepIcons) {
-    addShopOffer("Keep all icons", "owned", null, null, "s", "", "", bazaarUpgrades);
-  } else {
-    addShopOffer(
-      "Keep all icons on prestige",
-      "",
-      getDiscountedUpgradePrice(2),
-      function() { upgrades.keepIcons = true; },
-      "s",
-      "",
-      "All icons will now be kept on prestige.",
       bazaarUpgrades
     );
   }
@@ -3445,6 +3556,7 @@ function addOutpostOffer(name, value, cost, purchase, status = "", description =
       renderDinos();
       renderGarden();
       renderOutpost();
+      showNotification([value ? `${name}: ${value}` : `${name} bought.`]);
     });
     offer.appendChild(button);
   } else if (purchase) {
@@ -3462,6 +3574,7 @@ function addOutpostOffer(name, value, cost, purchase, status = "", description =
       renderBazaar();
       renderGarden();
       renderOutpost();
+      showNotification([value ? `${name}: ${value}` : `${name} bought.`]);
     });
     offer.appendChild(button);
   }
@@ -3916,8 +4029,11 @@ function showUnlock(id) {
   const tooltip = item.querySelector(".unlock-tooltip");
 
   item.addEventListener("mousemove", function(event) {
-    tooltip.style.left = `${event.clientX}px`;
-    tooltip.style.top = `${event.clientY}px`;
+    const margin = 12;
+    const maxLeft = window.innerWidth - tooltip.offsetWidth - margin * 2;
+    const maxTop = window.innerHeight - tooltip.offsetHeight - margin * 2;
+    tooltip.style.left = `${Math.max(margin, Math.min(event.clientX, maxLeft))}px`;
+    tooltip.style.top = `${Math.max(margin, Math.min(event.clientY, maxTop))}px`;
   });
 }
 
@@ -4582,14 +4698,25 @@ function applyUnlockView() {
   }
 }
 
+function requestFullReset() {
+  if (fullResetConfirmDialog && typeof fullResetConfirmDialog.showModal === "function") {
+    if (!fullResetConfirmDialog.open) {
+      fullResetConfirmDialog.showModal();
+    }
+  } else {
+    resetEntireGame();
+  }
+}
+
 function reset() {
   const earnedCoins = getPrestigeCoins();
   // Once prestige can earn a coin, Reset unlocks the prestige/reset dialog.
   const canPrestige = hasPrestiged || beginAgainCount > 0 || earnedCoins > 0;
 
-  // At the very start (no prestige coin available), Reset is a true full reset with no popup.
+  // At the very start (no prestige coin available), Reset is a true full
+  // reset, but always confirm first so a misclick cannot wipe the game.
   if (!canPrestige) {
-    resetEntireGame();
+    requestFullReset();
     return;
   }
 
@@ -4605,12 +4732,16 @@ function reset() {
 function prestigeReset() {
   const earnedCoins = getPrestigeCoins();
   const themeToKeep = selectedTheme;
+  const previousAutoEnabled = autoEnabled || localStorage.getItem("autoEnabled") === "true";
   coins += earnedCoins;
   processAutomaticShardExchange();
   count = upgrades.startAt;
   runStartCount = count;
   runStartIncrease = upgrades.startIncrease;
-  const keepEverything = upgrades.keepIcons || isChosenTeenyUnlocked("36") || isChosenTeenyUnlocked(wildOneTeenyId) || beginAgainCount > 0;
+  // Keep Icons only preserves the unlocked icon list itself. Click-power
+  // milestones, Auto milestones/eligibility, and highestCount are still
+  // re-earned on prestige unless a chosen Teeny/begin-again keeps everything.
+  const keepEverything = isChosenTeenyUnlocked("36") || isChosenTeenyUnlocked(wildOneTeenyId) || beginAgainCount > 0;
   if (!upgrades.keepIcons && beginAgainCount === 0 && !isChosenTeenyUnlocked("36")) {
     unlocked = Object.keys(unlockDetails).filter(id => Number(id) <= count);
   }
@@ -4623,7 +4754,9 @@ function prestigeReset() {
     autoUnlocked = false;
     autoEnabled = false;
     localStorage.setItem("autoUnlocked", "false");
-    localStorage.setItem("autoEnabled", "false");
+    // Keep the player's Auto preference stored so Auto turns back on when it
+    // is re-earned at 10K, instead of staying off until manually toggled.
+    localStorage.setItem("autoEnabled", String(previousAutoEnabled));
     stopAutoClicking();
   }
   localStorage.setItem("coins", coins);
@@ -4646,8 +4779,8 @@ function prestigeReset() {
   }
   document.body.classList.remove(...themes.map(theme => `theme-${theme.name}`));
 
-  autoUnlocked = beginAgainCount > 0 || highestCount >= 10000 || localStorage.getItem("autoUnlocked") === "true" || localStorage.getItem("autoEnabled") === "true";
-  autoEnabled = autoUnlocked && localStorage.getItem("autoEnabled") !== "false";
+  autoUnlocked = beginAgainCount > 0 || highestCount >= 10000 || localStorage.getItem("autoUnlocked") === "true";
+  autoEnabled = autoUnlocked && previousAutoEnabled;
   if (!autoEnabled) {
     stopAutoClicking();
   }
@@ -5186,7 +5319,14 @@ function resetEntireGame() {
         shop: { count: "1000", highestCount: "1000", coins: "100", shopUnlocked: "true", hasPrestiged: "true", unlocked: iconIds.slice(0, 10) },
         bazaar: { count: "50000", highestCount: "50000", coins: "10000", shards: "500", shopUnlocked: "true", hasPrestiged: "true", bazaarUnlocked: "true", iconClicksUnlocked: "true", magicKeyShopBought: "true", prestigeUpgrades: shopMaxUpgrades, unlocked: iconIds.slice(0, 30) },
         teenies: { count: "500000", highestCount: "500000", coins: "100000", shards: "5000", shopUnlocked: "true", hasPrestiged: "true", bazaarUnlocked: "true", magicUnlocked: "true", magicKeyShopBought: "true", magicKeyBazaarBought: "true", iconClicksUnlocked: "true", teeniesUnlocked: "true", teenyPageUnlocked: "true", beginAgainCount: "1", teenyUnlocked: baseTeenyIds.slice(0, 10), prestigeUpgrades: allMaxUpgrades, unlocked: iconIds },
-        chosen: Object.assign({}, endgameBase, { teenyUnlocked: baseTeenyIds, lifetimeMedals: String(getMaxMedals() * 2) }),
+        // A real save reaches the chosen stage one begin-again short of The Watcher:
+        // at beginAgainCount 6 it owns chosen Teenies 36-41, and the 7th begin again
+        // grants The Watcher and opens the Garden. (At 7 a real save already has them all.)
+        chosen: Object.assign({}, endgameBase, {
+          beginAgainCount: "6",
+          teenyUnlocked: [...baseTeenyIds, ...teenyDefinitions.filter(t => t.chosen && Number(t.id) <= 41).map(t => t.id)],
+          lifetimeMedals: String(getMaxMedals() * 2)
+        }),
         garden: Object.assign({}, endgameBase, { sparks: "5000", teenyUnlocked: allTeenyIds, lifetimeMedals: "100000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true" }),
         "pre-outpost": Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: false } }),
         outpost: Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, dinoCards: Object.fromEntries(allDinoIds.map(id => [id, { owned: 3, rarity: 1 }])), lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: true } }),

@@ -245,7 +245,11 @@ Object.keys(dinoCards).forEach(function(id) {
     return;
   }
   card.rarity = dino.rarity;
+  // Older saves used damageBonus as the upgrade count. Preserve that as the
+  // card level while storing future ATK gains as scaled bonus points.
+  card.upgradeLevel = Math.max(0, Math.floor(Number(card.upgradeLevel !== undefined ? card.upgradeLevel : card.damageBonus) || 0));
   card.damageBonus = Math.max(0, Math.floor(Number(card.damageBonus) || 0));
+  card.defenseBonus = Math.max(0, Math.floor(Number(card.defenseBonus) || 0));
   card.healthBonus = Math.max(0, Math.floor(Number(card.healthBonus) || 0));
   delete card.hp;
   delete card.shield;
@@ -253,7 +257,8 @@ Object.keys(dinoCards).forEach(function(id) {
 });
 
 const DINO_PACK_RARITY_WEIGHTS = [4, 3, 1.5, 0.5, 0.2]; // Common / Rare appear more often.
-const DINO_DAMAGE_UPGRADE_BASE_COST = 500;  // Sparks for the first +1 ATK upgrade, then +100 sparks per level.
+const DINO_DAMAGE_UPGRADE_BASE_COST = 500;  // Common sparks for level 0, then +100 per level before rarity scaling.
+const DINO_UPGRADE_MIN_GAINS = [1, 2, 3, 5, 8]; // Minimum ATK/DEF/HP gained per triggering upgrade, by rarity.
 const DINO_FIGHT_SPARK_COST = 50;
 const DINO_REROLL_COIN_COST = 1000;
 const DINO_BUFF_COIN_COST = 5000;
@@ -398,8 +403,9 @@ function getDinoEggCost() {
 }
 
 function getDinoCardUpgradeCost(id) {
-  const level = getDinoDamageBonus(id);
-  const rawCost = DINO_DAMAGE_UPGRADE_BASE_COST + level * 100;
+  const level = getDinoCardLevel(id);
+  const rarityMultiplier = dinoRarities[getDinoCardRarity(id)].multiplier;
+  const rawCost = (DINO_DAMAGE_UPGRADE_BASE_COST + level * 100) * rarityMultiplier;
   const discount = getDinoUpgradeValue("battleTrainer") / 100;
   return Math.max(50, Math.round(rawCost * (1 - discount) / 10) * 10);
 }
@@ -572,6 +578,12 @@ function getDinoCardRarity(id) {
   return Math.min(dinoRarities.length - 1, Math.max(0, Math.floor(Number(dino.rarity) || 0)));
 }
 
+function getDinoCardLevel(id) {
+  const card = getDinoCard(id);
+  const level = card && card.upgradeLevel !== undefined ? card.upgradeLevel : card && card.damageBonus;
+  return Math.max(0, Math.floor(Number(level) || 0));
+}
+
 function getDinoDamageBonus(id) {
   const card = getDinoCard(id);
   return Math.max(0, Math.floor(Number(card && card.damageBonus) || 0));
@@ -617,6 +629,28 @@ function getDinoDef(id) {
   return Math.round(def.baseDef * rarity.multiplier) + getDinoDefenseBonus(id);
 }
 
+function getDinoCardUpgradeGains(id) {
+  const def = dinoDefinitions.find(d => d.id === id);
+  const nextLevel = getDinoCardLevel(id) + 1;
+  if (!def) {
+    return { nextLevel, atk: 1, def: 0, hp: 0 };
+  }
+
+  const rarityIndex = getDinoCardRarity(id);
+  const rarity = dinoRarities[rarityIndex];
+  const minimumGain = DINO_UPGRADE_MIN_GAINS[rarityIndex] || 1;
+  const atkGain = Math.max(minimumGain, Math.round(def.baseAtk * rarity.multiplier * 0.02));
+  const defGain = Math.max(minimumGain, Math.round(def.baseDef * rarity.multiplier * 0.03));
+  const hpGain = Math.max(minimumGain, Math.round(def.baseHp * rarity.multiplier * 0.02));
+
+  return {
+    nextLevel,
+    atk: atkGain,
+    def: nextLevel % 2 === 0 ? defGain : 0,
+    hp: nextLevel % def.hpUpgradeInterval === 0 ? hpGain : 0
+  };
+}
+
 function grantDinoCard(id, rarity = 0) {
   if (dinoCards[id]) {
     // No duplicate cards. Repeat hatches are converted to shards by openDinoPack.
@@ -626,7 +660,7 @@ function grantDinoCard(id, rarity = 0) {
   if (!dino) {
     return;
   }
-  dinoCards[id] = { rarity: getDinoCardRarity(id), damageBonus: 0, healthBonus: 0 };
+  dinoCards[id] = { rarity: getDinoCardRarity(id), upgradeLevel: 0, damageBonus: 0, defenseBonus: 0, healthBonus: 0 };
   saveDinoCards();
   ensureDinoSquad();
 }
@@ -1921,22 +1955,23 @@ function upgradeDinoCard(id) {
   if (!card) {
     return false;
   }
-  const currentLevel = Math.max(0, Math.floor(Number(card && card.damageBonus) || 0));
+  const gains = getDinoCardUpgradeGains(id);
   const cost = getDinoCardUpgradeCost(id);
   if (sparks < cost) {
     return false;
   }
   sparks -= cost;
   localStorage.setItem("sparks", String(sparks));
-  card.damageBonus = getDinoDamageBonus(id) + 1;
-  // DEF goes up every other upgrade (level 2, 4, 6...).
-  if (getDinoDamageBonus(id) % 2 === 0) {
-    card.defenseBonus = Math.max(0, Math.floor(Number(card.defenseBonus) || 0)) + 1;
+  card.upgradeLevel = gains.nextLevel;
+  card.damageBonus = getDinoDamageBonus(id) + gains.atk;
+  // DEF goes up every other upgrade (level 2, 4, 6...), by an amount scaled
+  // to this dino's base DEF and rarity.
+  if (gains.def > 0) {
+    card.defenseBonus = getDinoDefenseBonus(id) + gains.def;
   }
-  // HP goes up depending on the dino's hpUpgradeInterval (1, 2, or 3 upgrades per +1 HP).
-  const def = dinoDefinitions.find(d => d.id === id);
-  if (def && (getDinoDamageBonus(id) % def.hpUpgradeInterval === 0)) {
-    card.healthBonus = Math.max(0, Math.floor(Number(card && card.healthBonus) || 0)) + 1;
+  // HP goes up on the dino's own interval, scaled to its base HP and rarity.
+  if (gains.hp > 0) {
+    card.healthBonus = getDinoHpBonus(id) + gains.hp;
   }
   saveDinoCards();
   updateCounterDisplays();
@@ -2050,7 +2085,6 @@ function openDinoCardModal(id) {
     const rarity = dinoRarities[rarityIndex];
     const atk = getDinoAtk(id);
     const hp = getDinoHp(id);
-    const currentUpgradeLevel = getDinoDamageBonus(id);
     const canUpgrade = sparks >= getDinoCardUpgradeCost(id);
 
     body.innerHTML = "";
@@ -2080,7 +2114,7 @@ function openDinoCardModal(id) {
     levelAnchor.className = "dino-card-level-anchor";
     const level = document.createElement("span");
     level.className = "dino-card-level";
-    level.textContent = `Level ${getDinoDamageBonus(id)}`;
+    level.textContent = `Level ${getDinoCardLevel(id)}`;
 
     const upgradeBtn = document.createElement("button");
     upgradeBtn.type = "button";
@@ -2090,14 +2124,20 @@ function openDinoCardModal(id) {
     upgradeIcon.alt = "";
     upgradeIcon.setAttribute("aria-hidden", "true");
     upgradeBtn.appendChild(upgradeIcon);
-    const clickUpgradeLevel = getDinoDamageBonus(id);
+    const gains = getDinoCardUpgradeGains(id);
     const upgradeCost = getDinoCardUpgradeCost(id);
-    const upgradeDetail = `Upgrade attack\n+1 ATK\nCost ${formatNumber(upgradeCost)} sparks`;
+    const gainLines = [`+${formatNumber(gains.atk)} ATK`];
+    if (gains.def > 0) {
+      gainLines.push(`+${formatNumber(gains.def)} DEF`);
+    }
+    if (gains.hp > 0) {
+      gainLines.push(`+${formatNumber(gains.hp)} HP`);
+    }
+    const upgradeDetail = [`Upgrade to Level ${gains.nextLevel}`, ...gainLines, `Cost ${formatNumber(upgradeCost)} sparks`].join("\n");
     upgradeBtn.setAttribute("aria-disabled", String(!canUpgrade));
     upgradeBtn.setAttribute("aria-label", upgradeDetail);
     attachDinoTooltip(upgradeBtn, upgradeDetail);
     upgradeBtn.addEventListener("click", function() {
-      const clickUpgradeLevel = getDinoDamageBonus(id);
       if (sparks < getDinoCardUpgradeCost(id)) {
         showNotEnoughCurrency(["sparks"], dialog);
         return;
