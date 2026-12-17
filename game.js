@@ -114,6 +114,8 @@ let outpostUnlocked = localStorage.getItem("outpostUnlocked") === "true";
 const savedOutpostUpgrades = JSON.parse(localStorage.getItem("outpostUpgrades") || "{}");
 const outpostUpgrades = {
   medalBonus: Number(savedOutpostUpgrades.medalBonus) || 0,
+  medalMagnet: Number(savedOutpostUpgrades.medalMagnet) || 0,
+  eggRarity: Number(savedOutpostUpgrades.eggRarity) || 0,
   keyToOutpost: savedOutpostUpgrades.keyToOutpost === true,
   keepProgress: savedOutpostUpgrades.keepProgress === true,
   teenyClicks: savedOutpostUpgrades.teenyClicks === true,
@@ -125,6 +127,13 @@ const outpostUpgrades = {
   afkCount: Number(savedOutpostUpgrades.afkCount) || 0,
   afkCoins: Number(savedOutpostUpgrades.afkCoins) || 0,
   afkShards: Number(savedOutpostUpgrades.afkShards) || 0,
+  autoBeginAgain: savedOutpostUpgrades.autoBeginAgain === true,
+  autoBeginAgainEnabled: savedOutpostUpgrades.autoBeginAgainEnabled !== false,
+  autoBeginAgainSpeed: Number(savedOutpostUpgrades.autoBeginAgainSpeed) || 0,
+  autoBattle: savedOutpostUpgrades.autoBattle === true,
+  autoBattleEnabled: savedOutpostUpgrades.autoBattleEnabled !== false,
+  autoHatch: savedOutpostUpgrades.autoHatch === true,
+  autoHatchEnabled: savedOutpostUpgrades.autoHatchEnabled !== false,
   medalExchange: savedOutpostUpgrades.medalExchange === true,
   medalExchangeAutoBought: savedOutpostUpgrades.medalExchangeAutoBought === true,
   medalExchangeAuto: savedOutpostUpgrades.medalExchangeAuto === true,
@@ -1138,27 +1147,58 @@ const outpostUpgradeTracks = {
   medalBonus: {
     name: "New beginning medals",
     formatValue: value => `+${formatNumber(value)} medals`,
+    // Nerfed: the reward used to reach 100,000 per new beginning, which made
+    // every medal-priced Outpost upgrade effectively free. The top level is now
+    // 28,000 and the upper levels cost more.
     levels: [
       { value: 25, cost: { m: 100 } },
       { value: 50, cost: { m: 300 } },
       { value: 100, cost: { m: 800 } },
       { value: 200, cost: { m: 2000 } },
       { value: 400, cost: { m: 5000 } },
-      { value: 750, cost: { m: 10000 } },
-      { value: 1250, cost: { m: 18000 } },
-      { value: 2000, cost: { m: 30000 } },
-      { value: 3500, cost: { m: 50000 } },
-      { value: 5000, cost: { m: 80000 } },
-      { value: 7500, cost: { m: 125000 } },
-      { value: 10000, cost: { m: 180000 } },
-      { value: 15000, cost: { m: 250000 } },
-      { value: 20000, cost: { m: 350000 } },
-      { value: 30000, cost: { m: 500000 } },
-      { value: 40000, cost: { m: 700000 } },
-      { value: 50000, cost: { m: 950000 } },
-      { value: 65000, cost: { m: 1250000 } },
-      { value: 80000, cost: { m: 1600000 } },
-      { value: 100000, cost: { m: 2000000 } }
+      { value: 750, cost: { m: 12000 } },
+      { value: 1250, cost: { m: 25000 } },
+      { value: 2000, cost: { m: 50000 } },
+      { value: 3000, cost: { m: 100000 } },
+      { value: 4500, cost: { m: 200000 } },
+      { value: 6000, cost: { m: 350000 } },
+      { value: 8000, cost: { m: 550000 } },
+      { value: 10000, cost: { m: 800000 } },
+      { value: 12500, cost: { m: 1100000 } },
+      { value: 15000, cost: { m: 1500000 } },
+      { value: 17500, cost: { m: 2000000 } },
+      { value: 20000, cost: { m: 2700000 } },
+      { value: 22500, cost: { m: 3600000 } },
+      { value: 25000, cost: { m: 4800000 } },
+      { value: 28000, cost: { m: 6500000 } }
+    ]
+  },
+  medalMagnet: {
+    name: "Medal magnet",
+    formatValue: value => `+${value}% medals`,
+    levels: [
+      { value: 10, cost: { p: 2500 } },
+      { value: 20, cost: { p: 7500 } },
+      { value: 30, cost: { p: 20000 } }
+    ]
+  },
+  eggRarity: {
+    name: "Incubator: rarity focus",
+    formatValue: value => `+${value}% rare Dino chance`,
+    levels: [
+      { value: 15, cost: { m: 5000 } },
+      { value: 30, cost: { m: 15000 } },
+      { value: 50, cost: { m: 40000 } }
+    ]
+  },
+  autoBeginAgainSpeed: {
+    name: "Auto begin again speed",
+    formatValue: value => `every ${value}s`,
+    levels: [
+      { value: 20, cost: { m: 5000 } },
+      { value: 15, cost: { m: 15000 } },
+      { value: 10, cost: { m: 40000 } },
+      { value: 5, cost: { m: 100000 } }
     ]
   },
   afkCount: {
@@ -1235,6 +1275,18 @@ const outpostOneTimeUpgrades = {
   teenyAuto: {
     name: "Teeny clicks automation",
     cost: { p: 50 }
+  },
+  autoBeginAgain: {
+    name: "Auto begin again",
+    cost: { p: 20000, s: 20000 }
+  },
+  autoBattle: {
+    name: "Battle autopilot",
+    cost: { m: 10000 }
+  },
+  autoHatch: {
+    name: "Auto hatch",
+    cost: { p: 30000 }
   }
 };
 const advancedUpgradeTracks = {
@@ -1814,7 +1866,23 @@ function getHiddenButtons() {
   }
 }
 function applyHiddenButtons() {
+  // Kept inside the function: applyHiddenButtons runs during init, before
+  // top-level declarations below this point are initialized.
+  const automationButtonKeys = {
+    auto: "auto-button",
+    autoPrestige: "auto-prestige-toggle",
+    autoShards: "automation-shard-toggle",
+    autoSparks: "automation-spark-toggle",
+    autoBegin: "automation-begin-toggle",
+    autoHatch: "automation-hatch-toggle"
+  };
   const hidden = getHiddenButtons();
+  // Legacy saves used one "automations" switch: expand it to the individual toggles.
+  if (hidden.includes("automations")) {
+    const next = [...new Set([...hidden.filter(key => key !== "automations"), ...Object.keys(automationButtonKeys)])];
+    localStorage.setItem("hiddenButtons", JSON.stringify(next));
+    return applyHiddenButtons();
+  }
   ["shop", "bazaar", "garden", "outpost"].forEach(function(key) {
     const el = document.getElementById(key + "-button");
     if (el) {
@@ -1827,17 +1895,18 @@ function applyHiddenButtons() {
   if (medalsContainer) {
     medalsContainer.classList.toggle("menu-button-hidden", hidden.includes("topMedals"));
   }
-  const hideAutomations = hidden.includes("automations");
-  const automationRow = document.getElementById("actions-automation");
-  if (automationRow) {
-    automationRow.classList.toggle("menu-button-hidden", hideAutomations);
-  }
-  ["auto-button", "auto-prestige-toggle", "automation-shard-toggle", "automation-spark-toggle"].forEach(function(id) {
+  Object.entries(automationButtonKeys).forEach(function([key, id]) {
     const el = document.getElementById(id);
     if (el) {
-      el.classList.toggle("menu-button-hidden", hideAutomations);
+      el.classList.toggle("menu-button-hidden", hidden.includes(key));
     }
   });
+  const automationRow = document.getElementById("actions-automation");
+  if (automationRow) {
+    const buttons = Object.values(automationButtonKeys).map(id => document.getElementById(id)).filter(Boolean);
+    const allHidden = buttons.length > 0 && buttons.every(el => el.classList.contains("menu-button-hidden"));
+    automationRow.classList.toggle("menu-button-hidden", allHidden);
+  }
 }
 function toggleHiddenButton(key) {
   const current = getHiddenButtons();
@@ -1908,10 +1977,11 @@ function renderCountersDropdown() {
   title.textContent = "Settings";
   dropdown.appendChild(title);
   const hiddenButtons = getHiddenButtons();
-  const addRow = function(key, label, pressed, onClick) {
+  const addRow = function(key, label, pressed, onClick, kind = "nav") {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "counters-dropdown-row";
+    row.dataset.kind = kind;
     row.setAttribute("aria-pressed", String(pressed));
     const name = document.createElement("span");
     name.className = "counters-dropdown-name";
@@ -1939,6 +2009,7 @@ function renderCountersDropdown() {
     const row = document.createElement("button");
     row.type = "button";
     row.className = "counters-dropdown-row";
+    row.dataset.kind = "counter";
     row.setAttribute("aria-pressed", String(!hidden.includes(key)));
     const name = document.createElement("span");
     name.className = "counters-dropdown-name";
@@ -1973,16 +2044,26 @@ function renderCountersDropdown() {
   if (outpostUnlocked) {
     addRow("outpost", "Outpost", !hiddenButtons.includes("outpost"), function() { toggleHiddenButton("outpost"); });
   }
-  if (autoUnlocked) {
-    addRow("automations", "Automations", !hiddenButtons.includes("automations"), function() { toggleHiddenButton("automations"); });
-  }
+  [
+    ["auto", "Auto", autoUnlocked],
+    ["autoPrestige", "Auto prestige", autoUnlocked],
+    ["autoShards", "Auto shards", autoUnlocked && teenyUnlocked.includes(autoShardExchangeTeenyId)],
+    ["autoSparks", "Auto sparks", outpostUpgrades.teenyAuto],
+    ["autoBegin", "Auto begin", outpostUpgrades.autoBeginAgain],
+    ["autoHatch", "Auto hatch", outpostUpgrades.autoHatch]
+  ].forEach(function([key, label, visible]) {
+    if (!visible) {
+      return;
+    }
+    addRow(key, label, !hiddenButtons.includes(key), function() { toggleHiddenButton(key); }, "auto");
+  });
   const sticky = localStorage.getItem("buttonStyle") === "sticky";
   addRow("buttonStyle", "Sticky button width", sticky, function() {
     const next = sticky ? "hug" : "sticky";
     localStorage.setItem("buttonStyle", next);
     document.body.classList.toggle("button-style-sticky", next === "sticky");
     renderCountersDropdown();
-  });
+  }, "extra");
 }
 function updateBeginAgainButton() {
   const button = document.getElementById("begin-again-button");
@@ -2073,6 +2154,29 @@ function setupOrganizeAutomation() {
     updateAutomationButtons();
   });
 
+  const autoBegin = document.createElement("button");
+  autoBegin.type = "button";
+  autoBegin.id = "automation-begin-toggle";
+  autoBegin.className = "auto-button encode-sans-semi-expanded-regular";
+  autoBegin.addEventListener("click", function(event) {
+    event.stopPropagation();
+    outpostUpgrades.autoBeginAgainEnabled = !outpostUpgrades.autoBeginAgainEnabled;
+    autoBeginAgainElapsed = 0;
+    saveOutpostUpgrades();
+    updateAutomationButtons();
+  });
+
+  const autoHatch = document.createElement("button");
+  autoHatch.type = "button";
+  autoHatch.id = "automation-hatch-toggle";
+  autoHatch.className = "auto-button encode-sans-semi-expanded-regular";
+  autoHatch.addEventListener("click", function(event) {
+    event.stopPropagation();
+    outpostUpgrades.autoHatchEnabled = !outpostUpgrades.autoHatchEnabled;
+    saveOutpostUpgrades();
+    updateAutomationButtons();
+  });
+
   const automation = document.createElement("div");
   automation.className = "actions actions-automation";
   automation.id = "actions-automation";
@@ -2080,6 +2184,8 @@ function setupOrganizeAutomation() {
   automation.appendChild(autoPrestige);
   automation.appendChild(autoShard);
   automation.appendChild(autoSparks);
+  automation.appendChild(autoBegin);
+  automation.appendChild(autoHatch);
   actionsMenu.insertAdjacentElement("afterend", automation);
 
   // pre-outpost location restored if organize automation isn't active
@@ -2096,12 +2202,14 @@ function updateAutomationButtons() {
   const autoPrestige = document.getElementById("auto-prestige-toggle");
   const autoShard = document.getElementById("automation-shard-toggle");
   const autoSparks = document.getElementById("automation-spark-toggle");
+  const autoBegin = document.getElementById("automation-begin-toggle");
+  const autoHatch = document.getElementById("automation-hatch-toggle");
   const actionsPlay = document.querySelector(".actions-play");
 
   if (organize) {
     const automationRow = document.getElementById("actions-automation");
     if (automationRow) {
-      const expected = [autoButton, autoPrestige, autoShard, autoSparks].filter(Boolean);
+      const expected = [autoButton, autoPrestige, autoShard, autoSparks, autoBegin, autoHatch].filter(Boolean);
       const needsSync = expected.length !== automationRow.children.length
         || expected.some((el, idx) => automationRow.children[idx] !== el);
       if (needsSync) {
@@ -2134,6 +2242,16 @@ function updateAutomationButtons() {
     autoSparks.hidden = !organize || !outpostUpgrades.teenyAuto;
     autoSparks.textContent = `Auto sparks: ${outpostUpgrades.teenyAutoEnabled ? "on" : "off"}`;
     autoSparks.setAttribute("aria-pressed", String(outpostUpgrades.teenyAutoEnabled));
+  }
+  if (autoBegin) {
+    autoBegin.hidden = !organize || !outpostUpgrades.autoBeginAgain;
+    autoBegin.textContent = `Auto begin: ${outpostUpgrades.autoBeginAgainEnabled ? "on" : "off"}`;
+    autoBegin.setAttribute("aria-pressed", String(outpostUpgrades.autoBeginAgainEnabled));
+  }
+  if (autoHatch) {
+    autoHatch.hidden = !organize || !outpostUpgrades.autoHatch;
+    autoHatch.textContent = `Auto hatch: ${outpostUpgrades.autoHatchEnabled ? "on" : "off"}`;
+    autoHatch.setAttribute("aria-pressed", String(outpostUpgrades.autoHatchEnabled));
   }
   if (autoPrestige) autoPrestige.hidden = !organize;
   if (autoButton) autoButton.hidden = !autoUnlocked;
@@ -2402,9 +2520,13 @@ function areAllGardenUpgradesComplete() {
   return tracksComplete && oneTimeComplete;
 }
 
+function getMedalGainMultiplier() {
+  return 1 + getOutpostTrackValue("medalMagnet") / 100;
+}
+
 function getNewBeginningMedalReward() {
   const baseMedals = isChosenTeenyUnlocked(zibzobTeenyId) ? getMaxMedals() : 0;
-  return baseMedals + getOutpostTrackValue("medalBonus");
+  return Math.round((baseMedals + getOutpostTrackValue("medalBonus")) * getMedalGainMultiplier());
 }
 
 function getAutoCountMultiplier() {
@@ -2601,8 +2723,8 @@ function getLifetimeMedals() {
   return lifetimeMedals;
 }
 
-function addLifetimeMedals(amount) {
-  lifetimeMedals = getLifetimeMedals() + amount;
+function addLifetimeMedals(amount, applyMultiplier = true) {
+  lifetimeMedals = getLifetimeMedals() + (applyMultiplier ? Math.round(amount * getMedalGainMultiplier()) : amount);
   localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
   renderAchievements();
   checkSpecialUnlocks();
@@ -3748,6 +3870,54 @@ function addTeenyAuto() {
   gardenUpgradesContainer.appendChild(offer);
 }
 
+function addAutomationToggle(featureId, enabledKey, onChange) {
+  const upgrade = outpostOneTimeUpgrades[featureId];
+  if (!outpostUpgrades[featureId]) {
+    addOutpostOffer(
+      upgrade.name,
+      "",
+      upgrade.cost,
+      function() {
+        outpostUpgrades[featureId] = true;
+        outpostUpgrades[enabledKey] = true;
+      },
+      "",
+      "",
+      "",
+      outpostUpgradesContainer
+    );
+    return;
+  }
+
+  const offer = document.createElement("div");
+  offer.className = "shop-upgrade outpost-upgrade";
+  const descriptionLine = document.createElement("p");
+  descriptionLine.textContent = upgrade.name;
+  offer.appendChild(descriptionLine);
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "shop-buy-button outpost-auto-toggle";
+  const updateToggleLabel = function() {
+    toggle.textContent = outpostUpgrades[enabledKey] ? "on" : "off";
+    toggle.setAttribute("aria-pressed", String(outpostUpgrades[enabledKey]));
+    toggle.setAttribute("aria-label", `${upgrade.name}: ${outpostUpgrades[enabledKey] ? "on" : "off"}`);
+  };
+  updateToggleLabel();
+  toggle.addEventListener("click", function(event) {
+    event.stopPropagation();
+    outpostUpgrades[enabledKey] = !outpostUpgrades[enabledKey];
+    saveOutpostUpgrades();
+    updateToggleLabel();
+    if (typeof onChange === "function") {
+      onChange();
+    }
+    updateAutomationButtons();
+  });
+  offer.appendChild(toggle);
+  outpostUpgradesContainer.appendChild(offer);
+}
+
 function renderOutpost() {
   if (!outpostUpgradesContainer) {
     return;
@@ -3759,6 +3929,16 @@ function renderOutpost() {
   }
 
   addOutpostTrack("medalBonus", outpostUpgradesContainer);
+  addOutpostTrack("medalMagnet", outpostUpgradesContainer);
+  addOutpostTrack("eggRarity", outpostUpgradesContainer);
+  addAutomationToggle("autoBeginAgain", "autoBeginAgainEnabled", function() { autoBeginAgainElapsed = 0; });
+  if (outpostUpgrades.autoBeginAgain) {
+    addOutpostTrack("autoBeginAgainSpeed", outpostUpgradesContainer);
+  }
+  addOutpostOneTime("autoBattle", outpostUpgradesContainer);
+  if (areAllDinosFound()) {
+    addAutomationToggle("autoHatch", "autoHatchEnabled");
+  }
   if (outpostUpgrades.organizeAutomation) {
     addOutpostOffer(
       "Organize automation",
@@ -3782,6 +3962,7 @@ function renderOutpost() {
       outpostUpgradesContainer
     );
   }
+  updateAutomationButtons();
   updateIconsVisibility();
 }
 
@@ -4911,6 +5092,33 @@ function beginAgainFromOutpost() {
   renderDinos();
 }
 
+function getAutoBeginAgainInterval() {
+  return getOutpostTrackValue("autoBeginAgainSpeed") || 30;
+}
+
+let autoBeginAgainElapsed = 0;
+setInterval(function() {
+  if (!outpostUpgrades.autoBeginAgain || !outpostUpgrades.autoBeginAgainEnabled) {
+    autoBeginAgainElapsed = 0;
+    return;
+  }
+  // Without Keep progress a new beginning would wipe count, coins and shards.
+  if (!outpostUnlocked || !outpostUpgrades.keepProgress) {
+    return;
+  }
+  if (document.querySelector("dialog[open]") || pendingTeenyChests.length > 0) {
+    return;
+  }
+  if (typeof dinoBattleAnimationActive !== "undefined" && dinoBattleAnimationActive) {
+    return;
+  }
+  autoBeginAgainElapsed += 1;
+  if (autoBeginAgainElapsed >= getAutoBeginAgainInterval()) {
+    autoBeginAgainElapsed = 0;
+    beginAgainFromOutpost();
+  }
+}, 1000);
+
 function beginAgainReset() {
   if (gardenUnlocked) {
     beginAgainFromOutpost();
@@ -4939,7 +5147,7 @@ function beginAgainReset() {
 
     // Add medals if Zibzob
     if (zibzobActive) {
-      lifetimeMedals = totalMedalsToKeep + getMaxMedals();
+      lifetimeMedals = totalMedalsToKeep + Math.round(getMaxMedals() * getMedalGainMultiplier());
     } else {
       lifetimeMedals = totalMedalsToKeep;
     }
@@ -5329,8 +5537,8 @@ function resetEntireGame() {
         }),
         garden: Object.assign({}, endgameBase, { sparks: "5000", teenyUnlocked: allTeenyIds, lifetimeMedals: "100000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true" }),
         "pre-outpost": Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "false", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: false } }),
-        outpost: Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, dinoCards: Object.fromEntries(allDinoIds.map(id => [id, { owned: 3, rarity: 1 }])), lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, keyToOutpost: true } }),
-        endgame: Object.assign({}, endgameBase, { sparks: "1000000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, dinoCards: Object.fromEntries(allDinoIds.map(id => [id, { owned: 5, rarity: 3 }])), lifetimeMedals: "2000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { medalBonus: 20, keyToOutpost: true, keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, afkCount: 3, afkCoins: 3, afkShards: 3, medalExchange: true, medalExchangeAutoBought: true, medalExchangeAuto: false, organizeAutomation: true } })
+        outpost: Object.assign({}, endgameBase, { shards: "100000", sparks: "100000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, dinoCards: Object.fromEntries(allDinoIds.map(id => [id, { owned: 3, rarity: 1 }])), lifetimeMedals: "1000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, afkCount: 3, afkCoins: 3, afkShards: 3, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, medalMagnet: 3, eggRarity: 3, autoBeginAgain: true, autoBeginAgainEnabled: false, autoBeginAgainSpeed: 4, autoBattle: true, autoBattleEnabled: false, autoHatch: true, autoHatchEnabled: false, keyToOutpost: true } }),
+        endgame: Object.assign({}, endgameBase, { sparks: "1000000", teenyUnlocked: allTeenyIds, dinoUnlocked: allDinoIds, dinoCards: Object.fromEntries(allDinoIds.map(id => [id, { owned: 5, rarity: 3 }])), lifetimeMedals: "2000000", gardenUnlocked: "true", outpostUnlocked: "true", outpostUnlockedAnnounced: "true", outpostUpgrades: { medalBonus: 20, keyToOutpost: true, keepProgress: true, teenyClicks: true, teenyAuto: true, teenyAutoEnabled: true, teenyShard: 5, teenySpeed: 5, teenyLuck: 5, afkCount: 3, afkCoins: 3, afkShards: 3, medalMagnet: 3, eggRarity: 3, autoBeginAgain: true, autoBeginAgainEnabled: false, autoBeginAgainSpeed: 4, autoBattle: true, autoBattleEnabled: false, autoHatch: true, autoHatchEnabled: false, medalExchange: true, medalExchangeAutoBought: true, medalExchangeAuto: false, organizeAutomation: true } })
       };
       writeStorage(Object.assign({
         playtestFlag: String(PLAYTESTING),

@@ -815,6 +815,11 @@ function getDinoPackWeight(dino, pool) {
   if (ownedCount >= Math.ceil(pool.length * 0.7) && !dinoCards[dino.id]) {
     weight *= 2;
   }
+  // Incubator: rarity focus (Outpost) makes rarer eggs more likely.
+  const rarityBoost = typeof getOutpostTrackValue === "function" ? getOutpostTrackValue("eggRarity") : 0;
+  if (rarityBoost > 0) {
+    weight *= 1 + (rarityBoost / 100) * (Number(dino.rarity) || 0);
+  }
   return weight;
 }
 
@@ -1018,6 +1023,43 @@ function openDinoPack() {
     );
   }
 }
+
+function areAllDinosFound() {
+  return dinoDefinitions.every(dino => Boolean(dinoCards[dino.id]));
+}
+
+// Auto hatch (Outpost): hatches without the reveal animation, silently
+// adding the reward to the counters. Only runs once every Dino is found.
+function hatchDinoEggSilently() {
+  if (!areAllDinosFound()) {
+    return false;
+  }
+  const medalCost = getDinoEggCost();
+  if (getLifetimeMedals() < medalCost) {
+    return false;
+  }
+  lifetimeMedals = getLifetimeMedals() - medalCost;
+  localStorage.setItem("lifetimeMedals", String(lifetimeMedals));
+  const reward = rollDinoEggReward();
+  if (!reward) {
+    return false;
+  }
+  applyDinoEggReward(reward);
+  return true;
+}
+
+setInterval(function() {
+  if (typeof outpostUpgrades === "undefined") {
+    return;
+  }
+  if (!outpostUpgrades.autoHatch || !outpostUpgrades.autoHatchEnabled) {
+    return;
+  }
+  if (document.querySelector("dialog[open]")) {
+    return;
+  }
+  hatchDinoEggSilently();
+}, 2000);
 
 function rerollDinoEnemy() {
   const coinCost = getDinoRerollCost();
@@ -1469,7 +1511,7 @@ function calculateDinoBattleRewards(enemy, result) {
     const previousRank = getDinoRankInfo(dinoBattle.trophies).rank;
     const newRank = getDinoRankInfo((Math.floor(Number(dinoBattle.trophies) || 0)) + trophyAward).rank;
     return {
-      medalReward: Math.round(250 * difficulty * trophyMultiplier),
+      medalReward: Math.round(250 * difficulty * trophyMultiplier * (typeof getMedalGainMultiplier === "function" ? getMedalGainMultiplier() : 1)),
       sparkReward: Math.round((100 + 40 * difficulty) * trophyMultiplier),
       trophyAward,
       previousRank,
@@ -1856,7 +1898,7 @@ async function fightDinoBattle() {
       localStorage.setItem("sparks", String(sparks));
 
       generateDinoEnemy();
-      addLifetimeMedals(medalReward);
+      addLifetimeMedals(medalReward, false);
       const newRank = getDinoRankInfo(dinoBattle.trophies).rank;
       let rankMessage = "";
       if (rewards.rankUp) {
@@ -1902,6 +1944,84 @@ async function fightDinoBattle() {
       updateDinoBattleButtonStates();
     }
   }
+}
+
+let autoBattleTimer = null;
+let autoBattleRerolls = 0;
+
+function stopAutoBattle() {
+  if (autoBattleTimer !== null) {
+    clearTimeout(autoBattleTimer);
+    autoBattleTimer = null;
+  }
+}
+
+// Rough matchup check: would we need clearly more rounds to kill the enemy
+// than it needs to kill us?
+function isDinoMatchupBad() {
+  const members = getDinoSquadMembers();
+  const enemy = dinoBattle.enemy;
+  if (!members.length || !enemy) {
+    return false;
+  }
+  const teamAtk = Math.max(1, getDinoSquadAtk());
+  const teamHp = members.reduce((sum, id) => sum + getDinoHp(id), 0);
+  const enemyHp = Math.max(0, Number(enemy.hp) || 0) + Math.max(0, Number(enemy.shield) || 0);
+  const enemyAtk = Math.max(1, Number(enemy.atk) || 0);
+  const roundsToKill = enemyHp / teamAtk;
+  const roundsToDie = teamHp / enemyAtk;
+  return roundsToKill > roundsToDie * 1.1;
+}
+
+function maybeRunAutoBattle() {
+  if (autoBattleTimer !== null) {
+    return;
+  }
+  const dialog = document.getElementById("dino-battle-dialog");
+  if (!outpostUpgrades.autoBattleEnabled || !dialog || !dialog.open) {
+    return;
+  }
+  autoBattleTimer = setTimeout(async function() {
+    autoBattleTimer = null;
+    const currentDialog = document.getElementById("dino-battle-dialog");
+    if (!outpostUpgrades.autoBattleEnabled || !currentDialog || !currentDialog.open) {
+      return;
+    }
+    // A fight is already running (or its result is being displayed): wait.
+    if (dinoBattleAnimationActive) {
+      maybeRunAutoBattle();
+      return;
+    }
+    if (sparks < DINO_FIGHT_SPARK_COST || getDinoSquadMembers().length === 0) {
+      return;
+    }
+    const rerollCost = getDinoRerollCost();
+    const canReroll = rerollCost === 0 || coins >= rerollCost;
+    if (autoBattleRerolls < 3 && canReroll && isDinoMatchupBad()) {
+      autoBattleRerolls += 1;
+      if (rerollDinoEnemy()) {
+        openDinoBattleModal();
+        maybeRunAutoBattle();
+      }
+      return;
+    }
+    autoBattleRerolls = 0;
+    const fightPromise = fightDinoBattle();
+    // The fight only finishes once the result overlay is dismissed.
+    const dismissTimer = setInterval(function() {
+      const overlay = document.querySelector(".dino-battle-result");
+      if (overlay) {
+        overlay.click();
+      }
+    }, 400);
+    try {
+      await fightPromise;
+      hideDinoBattleResult();
+    } finally {
+      clearInterval(dismissTimer);
+      maybeRunAutoBattle();
+    }
+  }, 1200);
 }
 
 function assignDinoToSlot(slotIndex, id) {
@@ -2194,6 +2314,10 @@ function openDinoBattleModal() {
   if (!dialog || !body) {
     return;
   }
+  if (!dialog.dataset.autoBattleCloseBound) {
+    dialog.dataset.autoBattleCloseBound = "true";
+    dialog.addEventListener("close", stopAutoBattle);
+  }
   const members = getDinoSquadMembers();
   if (members.length === 0) {
     return;
@@ -2263,6 +2387,32 @@ function openDinoBattleModal() {
     });
     tools.appendChild(speedButton);
   });
+  if (outpostUpgrades.autoBattle) {
+    const autoBattleButton = document.createElement("button");
+    autoBattleButton.type = "button";
+    autoBattleButton.className = "dino-battle-tool-button dino-battle-auto-button";
+    const updateAutoBattleLabel = function() {
+      autoBattleButton.textContent = outpostUpgrades.autoBattleEnabled ? "Auto on" : "Auto";
+      autoBattleButton.setAttribute("aria-pressed", String(outpostUpgrades.autoBattleEnabled));
+      autoBattleButton.setAttribute("aria-label", `Auto battle: ${outpostUpgrades.autoBattleEnabled ? "on" : "off"}`);
+      autoBattleButton.classList.toggle("is-active", outpostUpgrades.autoBattleEnabled);
+    };
+    updateAutoBattleLabel();
+    autoBattleButton.addEventListener("click", function() {
+      outpostUpgrades.autoBattleEnabled = !outpostUpgrades.autoBattleEnabled;
+      saveOutpostUpgrades();
+      updateAutoBattleLabel();
+      if (outpostUpgrades.autoBattleEnabled) {
+        maybeRunAutoBattle();
+      } else {
+        stopAutoBattle();
+      }
+    });
+    tools.appendChild(autoBattleButton);
+    if (outpostUpgrades.autoBattleEnabled) {
+      setTimeout(maybeRunAutoBattle, 300);
+    }
+  }
   frame.appendChild(tools);
   dialog.classList.remove("dino-battle-speed-1", "dino-battle-speed-2", "dino-battle-speed-3");
   dialog.classList.add(`dino-battle-speed-${getDinoBattleSpeed()}`);
